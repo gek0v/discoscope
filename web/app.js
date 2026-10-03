@@ -491,6 +491,7 @@
     if (targetNode) {
       activeNavPath = targetNode.path;
       updateBreadcrumbs(targetNode.path);
+      syncHeaderNavigation(targetNode.path, targetNode.size, targetNode.fileCount, targetNode.dirCount);
       focusOnNode(targetNode);
       wakePhysics(0.4);
       return targetNode;
@@ -559,6 +560,7 @@
     if (finalNode) {
       activeNavPath = finalNode.path;
       updateBreadcrumbs(finalNode.path);
+      syncHeaderNavigation(finalNode.path, finalNode.size, finalNode.fileCount, finalNode.dirCount);
       focusOnNode(finalNode);
       updateNodeCountBadge();
       wakePhysics(0.6);
@@ -1751,6 +1753,7 @@
       buildTreemapLayout();
       updateBreadcrumbs(data.path);
       activeNavPath = data.path;
+      syncHeaderNavigation(data.path, data.size, data.file_count !== undefined ? data.file_count : data.fileCount, data.dir_count !== undefined ? data.dir_count : data.dirCount);
       if (btnSunburstUp) {
         btnSunburstUp.style.display = 'inline-flex';
         btnSunburstUp.disabled = !treemapParentPath;
@@ -1773,6 +1776,7 @@
           buildTreemapLayout();
           updateBreadcrumbs(fetchedDto.path);
           activeNavPath = fetchedDto.path;
+          syncHeaderNavigation(fetchedDto.path, fetchedDto.size, fetchedDto.file_count !== undefined ? fetchedDto.file_count : fetchedDto.fileCount, fetchedDto.dir_count !== undefined ? fetchedDto.dir_count : fetchedDto.dirCount);
           if (btnSunburstUp) {
             btnSunburstUp.style.display = 'inline-flex';
             btnSunburstUp.disabled = !treemapParentPath;
@@ -1789,7 +1793,13 @@
 
   async function drillUpTreemap() {
     if (treemapParentPath) {
-      await loadTreemapData(treemapParentPath);
+      const rootNorm = normalizePath(rootNodeId);
+      const parentNorm = normalizePath(treemapParentPath);
+      if (rootNorm && parentNorm && rootNorm !== parentNorm && rootNorm.startsWith(parentNorm + '/')) {
+        performScan(treemapParentPath, false);
+      } else {
+        await loadTreemapData(treemapParentPath);
+      }
     }
   }
 
@@ -2197,6 +2207,8 @@
 
   function getParentPath(path) {
     if (!path) return null;
+    const isWindows = /^[a-zA-Z]:/.test(path);
+    const sep = isWindows ? '\\' : '/';
     const clean = path.replace(/[/\\]+$/, '');
     if (/^[a-zA-Z]:[/\\]?$/.test(clean)) return null;
     const lastSlash = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
@@ -2205,6 +2217,22 @@
     const parent = clean.slice(0, lastSlash);
     if (/^[a-zA-Z]:$/.test(parent)) return parent + '\\';
     return parent;
+  }
+  function syncHeaderNavigation(targetPath, totalSize, fileCount, dirCount) {
+    if (!targetPath) return;
+    if (scanInput) {
+      scanInput.value = targetPath;
+    }
+    if (hdrPath) {
+      hdrPath.textContent = targetPath;
+      hdrPath.title = targetPath;
+    }
+    if (totalSize !== undefined && totalSize !== null && hdrSize) {
+      hdrSize.textContent = formatBytes(totalSize);
+    }
+    if (fileCount !== undefined && dirCount !== undefined && hdrItems) {
+      hdrItems.textContent = `${formatNumber(fileCount)} f / ${formatNumber(dirCount)} d`;
+    }
   }
 
   async function loadSunburstData(targetPath) {
@@ -2220,6 +2248,7 @@
       buildSunburstSectors();
       updateBreadcrumbs(data.path);
       activeNavPath = data.path;
+      syncHeaderNavigation(data.path, data.size, data.file_count !== undefined ? data.file_count : data.fileCount, data.dir_count !== undefined ? data.dir_count : data.dirCount);
       if (btnSunburstUp) {
         btnSunburstUp.disabled = !sunburstParentPath;
         btnSunburstUp.title = sunburstParentPath ? `Subir a ${sunburstParentPath}` : 'Directorio raíz';
@@ -2241,6 +2270,7 @@
           buildSunburstSectors();
           updateBreadcrumbs(fetchedDto.path);
           activeNavPath = fetchedDto.path;
+          syncHeaderNavigation(fetchedDto.path, fetchedDto.size, fetchedDto.file_count !== undefined ? fetchedDto.file_count : fetchedDto.fileCount, fetchedDto.dir_count !== undefined ? fetchedDto.dir_count : fetchedDto.dirCount);
           if (btnSunburstUp) {
             btnSunburstUp.disabled = !sunburstParentPath;
             btnSunburstUp.title = sunburstParentPath ? `Subir a ${sunburstParentPath}` : 'Directorio raíz';
@@ -2256,7 +2286,13 @@
 
   async function drillUpSunburst() {
     if (sunburstParentPath) {
-      await loadSunburstData(sunburstParentPath);
+      const rootNorm = normalizePath(rootNodeId);
+      const parentNorm = normalizePath(sunburstParentPath);
+      if (rootNorm && parentNorm && rootNorm !== parentNorm && rootNorm.startsWith(parentNorm + '/')) {
+        performScan(sunburstParentPath, false);
+      } else {
+        await loadSunburstData(sunburstParentPath);
+      }
     }
   }
 
@@ -2806,7 +2842,7 @@
   function onMouseUp(e) {
     if (currentViewMode === 'treemap') {
       if (!dragMoved && hoveredTreemapCell) {
-        if (hoveredTreemapCell.isDir && hoveredTreemapCell.node && (hoveredTreemapCell.node.children || hoveredTreemapCell.node.dir_count > 0)) {
+        if (hoveredTreemapCell.isDir) {
           loadTreemapData(hoveredTreemapCell.path);
           openInspector(hoveredTreemapCell.node, e.clientX, e.clientY);
         } else if (hoveredTreemapCell.node) {
@@ -2874,7 +2910,7 @@
   async function onFolderNodeClicked(node) {
     activeNavPath = node.path;
     updateBreadcrumbs(node.path);
-
+    syncHeaderNavigation(node.path, node.size, node.fileCount, node.dirCount);
     if (node.expanded) {
       // COLLAPSE: Remove all children and descendants
       collapseNode(node);
@@ -3013,10 +3049,11 @@
       if (i === 0 && isWindows) {
         accumulatedPath = segments[0] + '\\';
       } else {
+        const sep = isWindows ? '\\' : '/';
         accumulatedPath = accumulatedPath
           ? (accumulatedPath.endsWith('\\') || accumulatedPath.endsWith('/')
               ? accumulatedPath + seg
-              : accumulatedPath + '/' + seg)
+              : accumulatedPath + sep + seg)
           : seg;
       }
 
@@ -3028,18 +3065,29 @@
     }
 
     hudBreadcrumbs.innerHTML = html;
+  }
 
-    hudBreadcrumbs.querySelectorAll('.crumb').forEach(crumbEl => {
-      crumbEl.addEventListener('click', () => {
-        const targetPath = crumbEl.getAttribute('data-path');
-        if (currentViewMode === 'treemap') {
-          loadTreemapData(targetPath);
-        } else if (currentViewMode === 'sunburst') {
-          loadSunburstData(targetPath);
-        } else {
-          navigateToPath(targetPath);
-        }
-      });
+  function initBreadcrumbsDelegation() {
+    if (!hudBreadcrumbs) return;
+    hudBreadcrumbs.addEventListener('click', (e) => {
+      const crumbEl = e.target.closest('.crumb');
+      if (!crumbEl) return;
+      const targetPath = crumbEl.getAttribute('data-path');
+      if (!targetPath) return;
+
+      const rootNorm = normalizePath(rootNodeId);
+      const targetNorm = normalizePath(targetPath);
+      const isAboveRoot = rootNorm && targetNorm && rootNorm !== targetNorm && rootNorm.startsWith(targetNorm + '/');
+
+      if (isAboveRoot) {
+        performScan(targetPath, false);
+      } else if (currentViewMode === 'treemap') {
+        loadTreemapData(targetPath);
+      } else if (currentViewMode === 'sunburst') {
+        loadSunburstData(targetPath);
+      } else {
+        navigateToPath(targetPath);
+      }
     });
   }
 
@@ -3060,6 +3108,7 @@
     if (targetNode) {
       activeNavPath = targetNode.path;
       updateBreadcrumbs(targetNode.path);
+      syncHeaderNavigation(targetNode.path, targetNode.size, targetNode.fileCount, targetNode.dirCount);
       focusOnNode(targetNode);
       wakePhysics(0.4);
       return;
@@ -3149,12 +3198,15 @@
         if (!res.ok) return;
         const stats = await res.json();
 
-        // Update live stats in header
-        if (stats.total_size !== undefined) {
-          hdrSize.textContent = formatBytes(stats.total_size);
-        }
-        if (stats.file_count !== undefined && stats.dir_count !== undefined) {
-          hdrItems.textContent = `${formatNumber(stats.file_count)} f / ${formatNumber(stats.dir_count)} d`;
+        // Update live stats in header only if user has not navigated away from root
+        const isAtRoot = !activeNavPath || !scannedPath || normalizePath(activeNavPath) === normalizePath(scannedPath);
+        if (isAtRoot) {
+          if (stats.total_size !== undefined) {
+            hdrSize.textContent = formatBytes(stats.total_size);
+          }
+          if (stats.file_count !== undefined && stats.dir_count !== undefined) {
+            hdrItems.textContent = `${formatNumber(stats.file_count)} f / ${formatNumber(stats.dir_count)} d`;
+          }
         }
         if (stats.scan_duration_ms !== undefined) {
           hdrDuration.textContent = `${stats.scan_duration_ms} ms`;
@@ -3198,8 +3250,10 @@
         const finalScan = await res.json();
         if (finalScan.root) {
           await refreshAllLoadedNodeSizes(finalScan.root);
-          hdrSize.textContent = formatBytes(finalScan.total_size);
-          hdrItems.textContent = `${formatNumber(finalScan.file_count)} f / ${formatNumber(finalScan.dir_count)} d`;
+          if (!activeNavPath || normalizePath(activeNavPath) === normalizePath(finalScan.path)) {
+            hdrSize.textContent = formatBytes(finalScan.total_size);
+            hdrItems.textContent = `${formatNumber(finalScan.file_count)} f / ${formatNumber(finalScan.dir_count)} d`;
+          }
           hdrDuration.textContent = `${finalScan.duration_ms} ms`;
         }
       }
@@ -3528,6 +3582,7 @@
   }
 
   function setupEventListeners() {
+    initBreadcrumbsDelegation();
     // Canvas Listeners
     canvas.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mousemove', onMouseMove);

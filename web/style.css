@@ -556,7 +556,8 @@ html, body {
   position: absolute;
   top: 14px;
   left: 14px;
-  z-index: 20;
+  max-width: calc(100% - 28px);
+  z-index: 25;
   display: flex;
   align-items: center;
   background: rgba(13, 17, 23, 0.88);
@@ -567,6 +568,7 @@ html, body {
   padding: 5px 8px;
   gap: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
 }
 
 .hud-group {
@@ -827,7 +829,8 @@ html, body {
   gap: 4px;
   padding-left: 4px;
   overflow-x: auto;
-  max-width: 420px;
+  max-width: 320px;
+  flex-shrink: 1;
   white-space: nowrap;
 }
 

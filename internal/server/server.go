@@ -345,12 +345,11 @@ func readShallowRoot(targetPath string) *scanner.Node {
 }
 
 // readShallowDTO generates a direct NodeDTO for targetPath via os.ReadDir when deep indexed node is unavailable.
-func readShallowDTO(targetPath string, depth int) *scanner.NodeDTO {
+func readShallowDTO(targetPath string, depth int, indexedRoot *scanner.Node) *scanner.NodeDTO {
 	absPath, err := filepath.Abs(filepath.Clean(targetPath))
 	if err != nil {
 		absPath = filepath.Clean(targetPath)
 	}
-
 	fi, err := os.Stat(absPath)
 	if err != nil {
 		return nil
@@ -384,22 +383,39 @@ func readShallowDTO(targetPath string, depth int) *scanner.NodeDTO {
 
 	for _, entry := range entries {
 		childPath := filepath.Join(absPath, entry.Name)
-		childNode := &scanner.Node{
-			Name:      entry.Name,
-			Path:      childPath,
-			Size:      entry.Size,
-			IsDir:     entry.IsDir,
-			ModTime:   entry.ModTime,
-			Parent:    node,
-			FileCount: 0,
-			DirCount:  0,
+		var childNode *scanner.Node
+		// If indexedRoot is available and childPath is inside it or is it, reuse indexed node
+		if indexedRoot != nil {
+			if found := indexedRoot.Find(childPath); found != nil {
+				childNode = found
+			}
+		}
+
+		if childNode == nil {
+			childNode = &scanner.Node{
+				Name:      entry.Name,
+				Path:      childPath,
+				Size:      entry.Size,
+				IsDir:     entry.IsDir,
+				ModTime:   entry.ModTime,
+				Parent:    node,
+				FileCount: 0,
+				DirCount:  0,
+			}
+			if !entry.IsDir {
+				childNode.FileCount = 1
+			}
 		}
 
 		if entry.IsDir {
 			dirCount++
+			if childNode.DirCount > 0 {
+				dirCount += childNode.DirCount
+			}
+			fileCount += childNode.FileCount
+			totalSize += childNode.Size
 		} else {
 			fileCount++
-			childNode.FileCount = 1
 			totalSize += entry.Size
 		}
 
@@ -604,7 +620,7 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Only if scan is still in progress AND this dir was a shallow placeholder without children
-		if shallowDTO := readShallowDTO(cleanTarget, depth); shallowDTO != nil && len(shallowDTO.Children) > 0 {
+		if shallowDTO := readShallowDTO(cleanTarget, depth, root); shallowDTO != nil && len(shallowDTO.Children) > 0 {
 			_ = json.NewEncoder(w).Encode(shallowDTO)
 			return
 		}
@@ -614,7 +630,7 @@ func (s *Server) handleNode(w http.ResponseWriter, r *http.Request) {
 
 	// If deep scan hasn't reached this subdirectory yet or root is shallow,
 	// read directly from disk with os.ReadDir so user expansion is immediate and non-blocking
-	dto := readShallowDTO(cleanTarget, depth)
+	dto := readShallowDTO(cleanTarget, depth, root)
 	if dto != nil {
 		_ = json.NewEncoder(w).Encode(dto)
 		return

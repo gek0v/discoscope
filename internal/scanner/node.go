@@ -186,6 +186,10 @@ func pathsEqual(p1, p2 string) bool {
 	return strings.EqualFold(filepath.Clean(p1), filepath.Clean(p2))
 }
 
+func IsPathAncestor(ancestor, target string) bool {
+	return isPathAncestor(ancestor, target)
+}
+
 func isPathAncestor(ancestor, target string) bool {
 	ancestor = filepath.Clean(ancestor)
 	target = filepath.Clean(target)
