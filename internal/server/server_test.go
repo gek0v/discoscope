@@ -142,6 +142,79 @@ func TestAPIScan(t *testing.T) {
 		t.Fatalf("expected forced status to transition to 'completed', got %q", scanResp3.Status)
 	}
 }
+func TestAPIExport(t *testing.T) {
+	testDir := createTestDir(t)
+	srv := NewServer(Config{
+		InitialPath: testDir,
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// Scan first
+	reqURL := ts.URL + "/api/scan?path=" + url.QueryEscape(testDir)
+	resp, err := http.Get(reqURL)
+	if err != nil {
+		t.Fatalf("GET /api/scan failed: %v", err)
+	}
+	resp.Body.Close()
+
+	// Wait for completion
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		srv.session.RLock()
+		status := srv.session.Status
+		srv.session.RUnlock()
+		if status == "completed" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// Test JSON export
+	jsonResp, err := http.Get(ts.URL + "/api/export?format=json")
+	if err != nil {
+		t.Fatalf("GET /api/export?format=json failed: %v", err)
+	}
+	defer jsonResp.Body.Close()
+	if jsonResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK for JSON export, got %d", jsonResp.StatusCode)
+	}
+	var dto scanner.NodeDTO
+	if err := json.NewDecoder(jsonResp.Body).Decode(&dto); err != nil {
+		t.Fatalf("failed to decode exported JSON: %v", err)
+	}
+	if dto.Name == "" || dto.Size == 0 {
+		t.Errorf("unexpected exported DTO: %+v", dto)
+	}
+
+	// Test CSV export
+	csvResp, err := http.Get(ts.URL + "/api/export?format=csv")
+	if err != nil {
+		t.Fatalf("GET /api/export?format=csv failed: %v", err)
+	}
+	defer csvResp.Body.Close()
+	if csvResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK for CSV export, got %d", csvResp.StatusCode)
+	}
+	bodyBytes, err := io.ReadAll(csvResp.Body)
+	if err != nil {
+		t.Fatalf("failed to read CSV body: %v", err)
+	}
+	if !strings.Contains(string(bodyBytes), "Ruta,Nombre,Tipo,Tamano_Bytes,Tamano_Legible,Archivos,Carpetas") {
+		t.Errorf("CSV output missing header: %s", string(bodyBytes))
+	}
+
+	// Test invalid format
+	badResp, err := http.Get(ts.URL + "/api/export?format=yaml")
+	if err != nil {
+		t.Fatalf("GET /api/export?format=yaml failed: %v", err)
+	}
+	badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request, got %d", badResp.StatusCode)
+	}
+}
+
 
 func TestAPINode(t *testing.T) {
 	testDir := createTestDir(t)

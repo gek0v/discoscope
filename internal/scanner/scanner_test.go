@@ -542,6 +542,233 @@ func TestScan_WithTelemetryStats(t *testing.T) {
 		t.Errorf("expected root size 25, got %d", root.Size)
 	}
 }
+func TestScan_HardlinksDeduplication(t *testing.T) {
+	tempDir := t.TempDir()
+
+	// 1. Create original file with 64 KB
+	const fileSize = 65536
+	data := make([]byte, fileSize)
+	for i := range data {
+		data[i] = byte(i % 256)
+	}
+
+	origPath := filepath.Join(tempDir, "original.bin")
+	if err := os.WriteFile(origPath, data, 0o644); err != nil {
+		t.Fatalf("failed to write original file: %v", err)
+	}
+
+	// 2. Create subdirectories
+	subDir1 := filepath.Join(tempDir, "subdir_a")
+	subDir2 := filepath.Join(tempDir, "subdir_b")
+	if err := os.MkdirAll(subDir1, 0o755); err != nil {
+		t.Fatalf("failed to create subdir_a: %v", err)
+	}
+	if err := os.MkdirAll(subDir2, 0o755); err != nil {
+		t.Fatalf("failed to create subdir_b: %v", err)
+	}
+
+	// 3. Create hardlinks pointing to original
+	link1Path := filepath.Join(subDir1, "hardlink_1.bin")
+	link2Path := filepath.Join(subDir2, "hardlink_2.bin")
+
+	if err := os.Link(origPath, link1Path); err != nil {
+		t.Skipf("skipping hardlink test: os.Link not supported in this environment: %v", err)
+		return
+	}
+	if err := os.Link(origPath, link2Path); err != nil {
+		t.Skipf("skipping hardlink test: os.Link failed on second link: %v", err)
+		return
+	}
+
+	// 4. Create an independent regular file of 10 KB
+	const otherSize = 10240
+	otherData := make([]byte, otherSize)
+	otherPath := filepath.Join(tempDir, "independent.txt")
+	if err := os.WriteFile(otherPath, otherData, 0o644); err != nil {
+		t.Fatalf("failed to write other file: %v", err)
+	}
+
+	// 5. Scan directory
+	var progressStats ScanStats
+	scanner := New(
+		WithWorkers(4),
+		WithSortChildren(true),
+		WithOnProgress(func(s ScanStats) {
+			progressStats = s
+		}),
+	)
+
+	root, err := scanner.Scan(context.Background(), tempDir)
+	if err != nil {
+		t.Fatalf("scan error: %v", err)
+	}
+
+	// Mathematical integrity must hold (parent sizes == sum of child sizes, ordered)
+	verifyMathematicalIntegrity(t, root)
+
+	// 6. Verify individual nodes
+	origNode := root.Find(origPath)
+	link1Node := root.Find(link1Path)
+	link2Node := root.Find(link2Path)
+	otherNode := root.Find(otherPath)
+
+	if origNode == nil || link1Node == nil || link2Node == nil || otherNode == nil {
+		t.Fatalf("expected all 4 nodes to be present in scanned tree: orig=%v, link1=%v, link2=%v, other=%v",
+			origNode != nil, link1Node != nil, link2Node != nil, otherNode != nil)
+	}
+
+	// Apparent size must be nominal file size for all 3 hardlink copies
+	for _, n := range []*Node{origNode, link1Node, link2Node} {
+		if n.ApparentSize != fileSize {
+			t.Errorf("node %s ApparentSize = %d, expected %d", n.Path, n.ApparentSize, fileSize)
+		}
+		if n.FileCount != 1 {
+			t.Errorf("node %s FileCount = %d, expected 1", n.Path, n.FileCount)
+		}
+	}
+
+	// Count how many nodes were counted as physical (Size == fileSize) vs deduplicated (Size == 0)
+	var physicalCount, deduplicatedCount int
+	for _, n := range []*Node{origNode, link1Node, link2Node} {
+		if n.Size == fileSize && !n.IsHardlink {
+			physicalCount++
+		} else if n.Size == 0 && n.IsHardlink {
+			deduplicatedCount++
+		} else {
+			t.Errorf("node %s unexpected state: Size=%d, IsHardlink=%v", n.Path, n.Size, n.IsHardlink)
+		}
+	}
+
+	if physicalCount != 1 {
+		t.Errorf("expected exactly 1 node with physical size %d, got %d", fileSize, physicalCount)
+	}
+	if deduplicatedCount != 2 {
+		t.Errorf("expected exactly 2 nodes deduplicated (Size=0, IsHardlink=true), got %d", deduplicatedCount)
+	}
+
+	// 7. Verify aggregated root node
+	expectedPhysicalTotal := int64(fileSize + otherSize)
+	expectedApparentTotal := int64(3*fileSize + otherSize)
+	expectedSavedBytes := int64(2 * fileSize)
+
+	if root.Size != expectedPhysicalTotal {
+		t.Errorf("root.Size = %d, expected physical total %d (deduplicated)", root.Size, expectedPhysicalTotal)
+	}
+	if root.ApparentSize != expectedApparentTotal {
+		t.Errorf("root.ApparentSize = %d, expected nominal total %d", root.ApparentSize, expectedApparentTotal)
+	}
+	if root.FileCount != 4 {
+		t.Errorf("root.FileCount = %d, expected 4", root.FileCount)
+	}
+
+	// 8. Verify telemetry stats
+	if progressStats.TotalBytes != expectedPhysicalTotal {
+		t.Errorf("stats.TotalBytes = %d, expected %d", progressStats.TotalBytes, expectedPhysicalTotal)
+	}
+	if progressStats.HardlinkSavedBytes != expectedSavedBytes {
+		t.Errorf("stats.HardlinkSavedBytes = %d, expected %d", progressStats.HardlinkSavedBytes, expectedSavedBytes)
+	}
+	if progressStats.ScannedFiles != 4 {
+		t.Errorf("stats.ScannedFiles = %d, expected 4", progressStats.ScannedFiles)
+	}
+
+	// 9. Verify DTO serialization preserves hardlink metadata
+	dto := root.ToDTO(-1)
+	if dto.Size != expectedPhysicalTotal {
+		t.Errorf("dto.Size = %d, expected %d", dto.Size, expectedPhysicalTotal)
+	}
+	if dto.ApparentSize != expectedApparentTotal {
+		t.Errorf("dto.ApparentSize = %d, expected %d", dto.ApparentSize, expectedApparentTotal)
+	}
+
+	// Verify JSON marshaling works smoothly
+	jsonBytes, jsonErr := json.Marshal(dto)
+	if jsonErr != nil {
+		t.Fatalf("failed to marshal NodeDTO to JSON: %v", jsonErr)
+	}
+	if len(jsonBytes) == 0 {
+		t.Fatalf("empty JSON output")
+	}
+}
+
+func TestComputeAggregates_HardlinkTree(t *testing.T) {
+	// Construct a synthetic tree with hardlinks manually and run ComputeAggregates()
+	root := &Node{
+		Name:  "root",
+		Path:  "/root",
+		IsDir: true,
+		Children: []*Node{
+			{
+				Name:         "primary.dat",
+				Path:         "/root/primary.dat",
+				Size:         5000,
+				ApparentSize: 5000,
+				IsDir:        false,
+				IsHardlink:   false,
+			},
+			{
+				Name:         "link_secondary.dat",
+				Path:         "/root/link_secondary.dat",
+				Size:         0,
+				ApparentSize: 5000,
+				IsDir:        false,
+				IsHardlink:   true,
+			},
+			{
+				Name:  "sub",
+				Path:  "/root/sub",
+				IsDir: true,
+				Children: []*Node{
+					{
+						Name:         "link_tertiary.dat",
+						Path:         "/root/sub/link_tertiary.dat",
+						Size:         0,
+						ApparentSize: 5000,
+						IsDir:        false,
+						IsHardlink:   true,
+					},
+					{
+						Name:         "normal.txt",
+						Path:         "/root/sub/normal.txt",
+						Size:         1000,
+						ApparentSize: 1000,
+						IsDir:        false,
+					},
+				},
+			},
+		},
+	}
+
+	root.ComputeAggregates()
+
+	// Physical sizes
+	if root.Size != 6000 {
+		t.Errorf("expected root.Size = 6000, got %d", root.Size)
+	}
+	sub := root.Find("/root/sub")
+	if sub == nil {
+		t.Fatalf("expected /root/sub node")
+	}
+	if sub.Size != 1000 {
+		t.Errorf("expected sub.Size = 1000, got %d", sub.Size)
+	}
+
+	// Apparent sizes
+	if root.ApparentSize != 16000 {
+		t.Errorf("expected root.ApparentSize = 16000 (3*5000 + 1000), got %d", root.ApparentSize)
+	}
+	if sub.ApparentSize != 6000 {
+		t.Errorf("expected sub.ApparentSize = 6000 (5000 + 1000), got %d", sub.ApparentSize)
+	}
+
+	// File and Dir counts
+	if root.FileCount != 4 {
+		t.Errorf("expected root.FileCount = 4, got %d", root.FileCount)
+	}
+	if root.DirCount != 1 {
+		t.Errorf("expected root.DirCount = 1, got %d", root.DirCount)
+	}
+}
 
 func BenchmarkScan_SyntheticTree(b *testing.B) {
 	tempDir := b.TempDir()

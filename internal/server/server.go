@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -134,6 +136,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/node", s.handleNode)
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
 	s.mux.HandleFunc("GET /ws/io-stream", s.hub.HandleWS)
+	s.mux.HandleFunc("GET /api/export", s.handleExport)
 
 	// Embedded Static Assets
 	fileServer := http.FileServer(http.FS(web.Assets))
@@ -688,6 +691,37 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 	_ = json.NewEncoder(w).Encode(resp)
 }
+func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
+	format := strings.ToLower(r.URL.Query().Get("format"))
+	s.session.RLock()
+	root := s.session.Root
+	status := s.session.Status
+	s.session.RUnlock()
+
+	if root == nil || status != "completed" {
+		http.Error(w, `{"error":"No completed scan data available"}`, http.StatusNotFound)
+		return
+	}
+
+	timestamp := time.Now().Format("2006-01-02-15-04-05")
+	switch format {
+	case "csv":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"discoscope-scan-%s.csv\"", timestamp))
+		if err := ExportCSV(root, w); err != nil {
+			log.Printf("[DiscoScope] Export CSV error: %v", err)
+		}
+	case "json":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"discoscope-scan-%s.json\"", timestamp))
+		if err := ExportJSON(root, w); err != nil {
+			log.Printf("[DiscoScope] Export JSON error: %v", err)
+		}
+	default:
+		http.Error(w, `{"error":"Invalid format query parameter, expected 'json' or 'csv'"}`, http.StatusBadRequest)
+	}
+}
+
 
 func pathsEqual(p1, p2 string) bool {
 	return strings.EqualFold(filepath.Clean(p1), filepath.Clean(p2))

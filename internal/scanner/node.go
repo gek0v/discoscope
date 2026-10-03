@@ -9,16 +9,21 @@ import (
 
 // Node represents a file or directory in the scanned hierarchy.
 type Node struct {
-	Name      string    `json:"name"`
-	Path      string    `json:"path"`
-	Size      int64     `json:"size"`
-	FileCount int64     `json:"file_count"`
-	DirCount  int64     `json:"dir_count"`
-	IsDir     bool      `json:"is_dir"`
-	IsSymlink bool      `json:"is_symlink,omitempty"`
-	ModTime   time.Time `json:"mod_time,omitempty"`
-	Children  []*Node   `json:"children,omitempty"`
-	Error     string    `json:"error,omitempty"`
+	Name         string    `json:"name"`
+	Path         string    `json:"path"`
+	Size         int64     `json:"size"`
+	ApparentSize int64     `json:"apparent_size,omitempty"`
+	FileCount    int64     `json:"file_count"`
+	DirCount     int64     `json:"dir_count"`
+	IsDir        bool      `json:"is_dir"`
+	IsSymlink    bool      `json:"is_symlink,omitempty"`
+	IsHardlink   bool      `json:"is_hardlink,omitempty"`
+	IsJunction   bool      `json:"is_junction,omitempty"`
+	IsCloud      bool      `json:"is_cloud,omitempty"`
+	ReparseTag   uint32    `json:"reparse_tag,omitempty"`
+	ModTime      time.Time `json:"mod_time,omitempty"`
+	Children     []*Node   `json:"children,omitempty"`
+	Error        string    `json:"error,omitempty"`
 
 	// Parent points to the parent directory node in the tree.
 	// Ignored in JSON serialization to avoid circular reference cycles.
@@ -27,17 +32,22 @@ type Node struct {
 
 // NodeDTO is a clean, serializable data transfer object with optional depth limit and pagination support.
 type NodeDTO struct {
-	Name      string     `json:"name"`
-	Path      string     `json:"path"`
-	Size      int64      `json:"size"`
-	FileCount int64      `json:"file_count"`
-	DirCount  int64      `json:"dir_count"`
-	IsDir     bool       `json:"is_dir"`
-	IsSymlink bool       `json:"is_symlink,omitempty"`
-	ModTime   time.Time  `json:"mod_time,omitempty"`
-	Error     string     `json:"error,omitempty"`
-	Children  []*NodeDTO `json:"children,omitempty"`
-	HasMore   bool       `json:"has_more,omitempty"`
+	Name         string     `json:"name"`
+	Path         string     `json:"path"`
+	Size         int64      `json:"size"`
+	ApparentSize int64      `json:"apparent_size,omitempty"`
+	FileCount    int64      `json:"file_count"`
+	DirCount     int64      `json:"dir_count"`
+	IsDir        bool       `json:"is_dir"`
+	IsSymlink    bool       `json:"is_symlink,omitempty"`
+	IsHardlink   bool       `json:"is_hardlink,omitempty"`
+	IsJunction   bool       `json:"is_junction,omitempty"`
+	IsCloud      bool       `json:"is_cloud,omitempty"`
+	ReparseTag   uint32     `json:"reparse_tag,omitempty"`
+	ModTime      time.Time  `json:"mod_time,omitempty"`
+	Error        string     `json:"error,omitempty"`
+	Children     []*NodeDTO `json:"children,omitempty"`
+	HasMore      bool       `json:"has_more,omitempty"`
 }
 
 // ComputeAggregates performs a post-order / bottom-up traversal of the subtree,
@@ -50,16 +60,21 @@ func (n *Node) ComputeAggregates() {
 	if !n.IsDir {
 		n.FileCount = 1
 		n.DirCount = 0
+		if n.ApparentSize == 0 && n.Size > 0 {
+			n.ApparentSize = n.Size
+		}
 		return
 	}
 
 	var totalSize int64
+	var totalApparentSize int64
 	var totalFiles int64
 	var totalDirs int64
 
 	for _, child := range n.Children {
 		child.ComputeAggregates()
 		totalSize += child.Size
+		totalApparentSize += child.ApparentSize
 		totalFiles += child.FileCount
 		if child.IsDir {
 			totalDirs += 1 + child.DirCount
@@ -67,6 +82,7 @@ func (n *Node) ComputeAggregates() {
 	}
 
 	n.Size = totalSize
+	n.ApparentSize = totalApparentSize
 	n.FileCount = totalFiles
 	n.DirCount = totalDirs
 }
@@ -107,15 +123,20 @@ func (n *Node) ToDTO(maxDepth int) *NodeDTO {
 	}
 
 	dto := &NodeDTO{
-		Name:      n.Name,
-		Path:      n.Path,
-		Size:      n.Size,
-		FileCount: n.FileCount,
-		DirCount:  n.DirCount,
-		IsDir:     n.IsDir,
-		IsSymlink: n.IsSymlink,
-		ModTime:   n.ModTime,
-		Error:     n.Error,
+		Name:         n.Name,
+		Path:         n.Path,
+		Size:         n.Size,
+		ApparentSize: n.ApparentSize,
+		FileCount:    n.FileCount,
+		DirCount:     n.DirCount,
+		IsDir:        n.IsDir,
+		IsSymlink:    n.IsSymlink,
+		IsHardlink:   n.IsHardlink,
+		IsJunction:   n.IsJunction,
+		IsCloud:      n.IsCloud,
+		ReparseTag:   n.ReparseTag,
+		ModTime:      n.ModTime,
+		Error:        n.Error,
 	}
 
 	childCount := len(n.Children)

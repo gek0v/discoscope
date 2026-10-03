@@ -26,11 +26,12 @@ func (e ScanError) Error() string {
 
 // ScanStats provides real-time or final operational telemetry about a scan.
 type ScanStats struct {
-	ScannedDirs  int64         `json:"scanned_dirs"`
-	ScannedFiles int64         `json:"scanned_files"`
-	TotalBytes   int64         `json:"total_bytes"`
-	ErrorsCount  int64         `json:"errors_count"`
-	Duration     time.Duration `json:"duration"`
+	ScannedDirs        int64         `json:"scanned_dirs"`
+	ScannedFiles       int64         `json:"scanned_files"`
+	TotalBytes         int64         `json:"total_bytes"`
+	HardlinkSavedBytes int64         `json:"hardlink_saved_bytes"`
+	ErrorsCount        int64         `json:"errors_count"`
+	Duration           time.Duration `json:"duration"`
 }
 
 // ProgressFunc is an optional callback invoked periodically or on progress updates.
@@ -125,9 +126,10 @@ type Scanner struct {
 	errors []ScanError
 
 	// Atomic counters for telemetry
-	scannedDirs  int64
-	scannedFiles int64
-	totalBytes   int64
+	scannedDirs        int64
+	scannedFiles       int64
+	totalBytes         int64
+	hardlinkSavedBytes int64
 }
 
 // New creates a new Scanner instance with the provided options.
@@ -189,11 +191,12 @@ func (s *Scanner) Stats(startTime time.Time) ScanStats {
 	s.mu.RUnlock()
 
 	return ScanStats{
-		ScannedDirs:  atomic.LoadInt64(&s.scannedDirs),
-		ScannedFiles: atomic.LoadInt64(&s.scannedFiles),
-		TotalBytes:   atomic.LoadInt64(&s.totalBytes),
-		ErrorsCount:  errCount,
-		Duration:     time.Since(startTime),
+		ScannedDirs:        atomic.LoadInt64(&s.scannedDirs),
+		ScannedFiles:       atomic.LoadInt64(&s.scannedFiles),
+		TotalBytes:         atomic.LoadInt64(&s.totalBytes),
+		HardlinkSavedBytes: atomic.LoadInt64(&s.hardlinkSavedBytes),
+		ErrorsCount:        errCount,
+		Duration:           time.Since(startTime),
 	}
 }
 
@@ -219,6 +222,32 @@ func (cd *cycleDetector) markIfUnvisited(path string) bool {
 	cd.visited[clean] = struct{}{}
 	return true
 }
+
+// hardlinkTracker is a thread-safe tracker for deduplicating hardlinks across directories.
+type hardlinkTracker struct {
+	mu   sync.Mutex
+	seen map[HardlinkKey]struct{}
+}
+
+func newHardlinkTracker() *hardlinkTracker {
+	return &hardlinkTracker{
+		seen: make(map[HardlinkKey]struct{}),
+	}
+}
+
+func (ht *hardlinkTracker) markIfSeen(key HardlinkKey) bool {
+	if key.Dev == 0 && key.Ino == 0 {
+		return false
+	}
+	ht.mu.Lock()
+	defer ht.mu.Unlock()
+	if _, exists := ht.seen[key]; exists {
+		return true
+	}
+	ht.seen[key] = struct{}{}
+	return false
+}
+
 
 // Scan traverses rootPath concurrently using a bounded worker pool and builds the aggregated tree.
 func (s *Scanner) Scan(ctx context.Context, rootPath string) (*Node, error) {
@@ -290,6 +319,9 @@ func (s *Scanner) Scan(ctx context.Context, rootPath string) (*Node, error) {
 	}
 	cycleGuard.markIfUnvisited(canonicalRoot)
 
+	// Hardlink deduplication tracker for this scan session
+	hlTracker := newHardlinkTracker()
+
 	// Concurrency infrastructure: decentralized adaptive semaphore
 	sem := make(chan struct{}, s.config.Workers)
 	var wg sync.WaitGroup
@@ -301,9 +333,8 @@ func (s *Scanner) Scan(ctx context.Context, rootPath string) (*Node, error) {
 			<-sem
 			wg.Done()
 		}()
-		s.scanSubtree(ctx, rootNode, sem, &wg, cycleGuard)
+		s.scanSubtree(ctx, rootNode, sem, &wg, cycleGuard, hlTracker)
 	}()
-
 	wg.Wait()
 
 	// Post-order bottom-up calculation of aggregated sizes and counts
@@ -324,7 +355,7 @@ func (s *Scanner) Scan(ctx context.Context, rootPath string) (*Node, error) {
 
 // scanSubtree reads a single directory node, creates child nodes, and recursively traverses
 // subdirectories using the adaptive semaphore worker pool.
-func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struct{}, wg *sync.WaitGroup, cycleGuard *cycleDetector) {
+func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struct{}, wg *sync.WaitGroup, cycleGuard *cycleDetector, hlTracker *hardlinkTracker) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -347,22 +378,25 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 		entryName := entry.Name
 		entryPath := filepath.Join(dirNode.Path, entryName)
 
-		// Case 1: Symlink entry
-		if entry.IsSymlink {
+		// Case 1: Symlink or Junction entry
+		if entry.IsSymlink || entry.IsJunction {
 			if s.config.FollowSymlinks {
 				targetFi, statErr := os.Stat(entryPath)
 				if statErr != nil {
-					// Broken symlink: treat as symlink file with error
+					// Broken symlink/junction: treat as leaf node with error
 					fileNode := &Node{
-						Name:      entryName,
-						Path:      entryPath,
-						Size:      entry.Size,
-						FileCount: 1,
-						IsDir:     false,
-						IsSymlink: true,
-						ModTime:   entry.ModTime,
-						Parent:    dirNode,
-						Error:     statErr.Error(),
+						Name:         entryName,
+						Path:         entryPath,
+						Size:         entry.Size,
+						ApparentSize: entry.ApparentSize,
+						FileCount:    1,
+						IsDir:        false,
+						IsSymlink:    entry.IsSymlink,
+						IsJunction:   entry.IsJunction,
+						ReparseTag:   entry.ReparseTag,
+						ModTime:      entry.ModTime,
+						Parent:       dirNode,
+						Error:        statErr.Error(),
 					}
 					children = append(children, fileNode)
 					atomic.AddInt64(&s.scannedFiles, 1)
@@ -370,7 +404,7 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 					continue
 				}
 
-				// Symlink points to a directory
+				// Symlink/junction points to a directory
 				if targetFi.IsDir() {
 					canonical, evalErr := filepath.EvalSymlinks(entryPath)
 					if evalErr != nil {
@@ -381,13 +415,15 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 					if !cycleGuard.markIfUnvisited(canonical) {
 						// Cycle detected: record node but do not recurse into subdirs
 						cycleNode := &Node{
-							Name:      entryName,
-							Path:      entryPath,
-							IsDir:     true,
-							IsSymlink: true,
-							ModTime:   targetFi.ModTime(),
-							Parent:    dirNode,
-							Error:     "symlink cycle detected",
+							Name:       entryName,
+							Path:       entryPath,
+							IsDir:      true,
+							IsSymlink:  entry.IsSymlink,
+							IsJunction: entry.IsJunction,
+							ReparseTag: entry.ReparseTag,
+							ModTime:    targetFi.ModTime(),
+							Parent:     dirNode,
+							Error:      "symlink cycle detected",
 						}
 						children = append(children, cycleNode)
 						continue
@@ -396,12 +432,14 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 					// Not a cycle: proceed with directory recursion
 					atomic.AddInt64(&s.scannedDirs, 1)
 					subNode := &Node{
-						Name:      entryName,
-						Path:      entryPath,
-						IsDir:     true,
-						IsSymlink: true,
-						ModTime:   targetFi.ModTime(),
-						Parent:    dirNode,
+						Name:       entryName,
+						Path:       entryPath,
+						IsDir:      true,
+						IsSymlink:  entry.IsSymlink,
+						IsJunction: entry.IsJunction,
+						ReparseTag: entry.ReparseTag,
+						ModTime:    targetFi.ModTime(),
+						Parent:     dirNode,
 					}
 					children = append(children, subNode)
 					subdirs = append(subdirs, subNode)
@@ -410,14 +448,16 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 
 				// Symlink points to a regular file
 				fileNode := &Node{
-					Name:      entryName,
-					Path:      entryPath,
-					Size:      targetFi.Size(),
-					FileCount: 1,
-					IsDir:     false,
-					IsSymlink: true,
-					ModTime:   targetFi.ModTime(),
-					Parent:    dirNode,
+					Name:         entryName,
+					Path:         entryPath,
+					Size:         targetFi.Size(),
+					ApparentSize: targetFi.Size(),
+					FileCount:    1,
+					IsDir:        false,
+					IsSymlink:    true,
+					ReparseTag:   entry.ReparseTag,
+					ModTime:      targetFi.ModTime(),
+					Parent:       dirNode,
 				}
 				children = append(children, fileNode)
 				atomic.AddInt64(&s.scannedFiles, 1)
@@ -425,16 +465,19 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 				continue
 			}
 
-			// FollowSymlinks == false: record the symlink itself without following
+			// FollowSymlinks == false: record the un-followed symlink/junction leaf node
 			fileNode := &Node{
-				Name:      entryName,
-				Path:      entryPath,
-				Size:      entry.Size,
-				FileCount: 1,
-				IsDir:     false,
-				IsSymlink: true,
-				ModTime:   entry.ModTime,
-				Parent:    dirNode,
+				Name:         entryName,
+				Path:         entryPath,
+				Size:         entry.Size,
+				ApparentSize: entry.ApparentSize,
+				FileCount:    1,
+				IsDir:        false,
+				IsSymlink:    entry.IsSymlink,
+				IsJunction:   entry.IsJunction,
+				ReparseTag:   entry.ReparseTag,
+				ModTime:      entry.ModTime,
+				Parent:       dirNode,
 			}
 			children = append(children, fileNode)
 			atomic.AddInt64(&s.scannedFiles, 1)
@@ -442,34 +485,57 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 			continue
 		}
 
-		// Case 2: Regular directory (never a symlink, cannot cycle in NTFS)
+		// Case 2: Regular directory (never a symlink, cannot cycle in normal traversal)
 		if entry.IsDir {
 			atomic.AddInt64(&s.scannedDirs, 1)
 			subNode := &Node{
-				Name:    entryName,
-				Path:    entryPath,
-				IsDir:   true,
-				ModTime: entry.ModTime,
-				Parent:  dirNode,
+				Name:       entryName,
+				Path:       entryPath,
+				IsDir:      true,
+				IsCloud:    entry.IsCloud,
+				ReparseTag: entry.ReparseTag,
+				ModTime:    entry.ModTime,
+				Parent:     dirNode,
 			}
 			children = append(children, subNode)
 			subdirs = append(subdirs, subNode)
 			continue
 		}
 
-		// Case 3: Regular file
+		// Case 3: Regular file (with hardlink deduplication)
+		fileSize := entry.Size
+		apparentSize := entry.ApparentSize
+		if apparentSize == 0 && fileSize > 0 {
+			apparentSize = fileSize
+		}
+		isHardlink := false
+
+		if entry.Nlink > 1 && (entry.HardlinkKey.Dev != 0 || entry.HardlinkKey.Ino != 0) {
+			if hlTracker.markIfSeen(entry.HardlinkKey) {
+				// Secondary hardlink: physical size is 0,
+				// ApparentSize preserves nominal size, and space saved is tracked.
+				isHardlink = true
+				fileSize = 0
+				atomic.AddInt64(&s.hardlinkSavedBytes, apparentSize)
+			}
+		}
+
 		fileNode := &Node{
-			Name:      entryName,
-			Path:      entryPath,
-			Size:      entry.Size,
-			FileCount: 1,
-			IsDir:     false,
-			ModTime:   entry.ModTime,
-			Parent:    dirNode,
+			Name:         entryName,
+			Path:         entryPath,
+			Size:         fileSize,
+			ApparentSize: apparentSize,
+			FileCount:    1,
+			IsDir:        false,
+			IsHardlink:   isHardlink,
+			IsCloud:      entry.IsCloud,
+			ReparseTag:   entry.ReparseTag,
+			ModTime:      entry.ModTime,
+			Parent:       dirNode,
 		}
 		children = append(children, fileNode)
 		atomic.AddInt64(&s.scannedFiles, 1)
-		atomic.AddInt64(&s.totalBytes, entry.Size)
+		atomic.AddInt64(&s.totalBytes, fileSize)
 	}
 
 	dirNode.Children = children
@@ -488,11 +554,11 @@ func (s *Scanner) scanSubtree(ctx context.Context, dirNode *Node, sem chan struc
 					<-sem
 					wg.Done()
 				}()
-				s.scanSubtree(ctx, child, sem, wg, cycleGuard)
+				s.scanSubtree(ctx, child, sem, wg, cycleGuard, hlTracker)
 			}(sub)
 		default:
 			// All worker slots taken: process inline on current goroutine
-			s.scanSubtree(ctx, sub, sem, wg, cycleGuard)
+			s.scanSubtree(ctx, sub, sem, wg, cycleGuard, hlTracker)
 		}
 	}
 }

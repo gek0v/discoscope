@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"discoscope/internal/scanner"
 	"discoscope/internal/server"
 )
 
@@ -37,17 +38,22 @@ func Run(args []string) error {
 	fs := flag.NewFlagSet("discoscope", flag.ContinueOnError)
 
 	var (
-		scanPath  string
-		port      int
-		workers   int
-		noBrowser bool
+		scanPath   string
+		port       int
+		workers    int
+		noBrowser  bool
+		exportJSON string
+		exportCSV  string
+		headless   bool
 	)
 
 	fs.StringVar(&scanPath, "path", ".", "Target filesystem path to index")
 	fs.IntVar(&port, "port", 8080, "HTTP server listening port")
 	fs.IntVar(&workers, "workers", 32, "Number of concurrent scanner worker goroutines")
 	fs.BoolVar(&noBrowser, "no-browser", false, "Disable automatic default browser launch")
-
+	fs.StringVar(&exportJSON, "export-json", "", "Path to write the structured JSON tree report")
+	fs.StringVar(&exportCSV, "export-csv", "", "Path to write the tabular CSV report")
+	fs.BoolVar(&headless, "headless", false, "Execute scan and export without starting the web server")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -56,6 +62,10 @@ func Run(args []string) error {
 	if err != nil {
 		absPath = scanPath
 	}
+	if headless {
+		return runHeadless(absPath, workers, exportJSON, exportCSV)
+	}
+
 
 	addr := fmt.Sprintf(":%d", port)
 	cfg := server.Config{
@@ -94,6 +104,42 @@ func Run(args []string) error {
 
 	// Trigger initial background scan
 	srv.StartInitialScan(context.Background())
+	// If export flags are provided in non-headless mode, export once initial scan completes
+	if exportJSON != "" || exportCSV != "" {
+		go func() {
+			ticker := time.NewTicker(200 * time.Millisecond)
+			defer ticker.Stop()
+			for range ticker.C {
+				sess := srv.Session()
+				sess.RLock()
+				status := sess.Status
+				root := sess.Root
+				sess.RUnlock()
+
+				if status == "completed" && root != nil {
+					if exportJSON != "" {
+						if err := server.ExportJSONFile(root, exportJSON); err != nil {
+							log.Printf("[DiscoScope] Error exporting JSON: %v\n", err)
+						} else {
+							log.Printf("[DiscoScope] Exported JSON tree to %s\n", exportJSON)
+						}
+					}
+					if exportCSV != "" {
+						if err := server.ExportCSVFile(root, exportCSV); err != nil {
+							log.Printf("[DiscoScope] Error exporting CSV: %v\n", err)
+						} else {
+							log.Printf("[DiscoScope] Exported CSV report to %s\n", exportCSV)
+						}
+					}
+					return
+				}
+				if status == "error" {
+					return
+				}
+			}
+		}()
+	}
+
 
 	// Launch default browser if not suppressed
 	if !noBrowser {
@@ -111,5 +157,56 @@ func Run(args []string) error {
 	}
 
 	log.Println("[DiscoScope] Stopped cleanly.")
+	return nil
+}
+
+func runHeadless(targetPath string, workers int, exportJSON, exportCSV string) error {
+	fmt.Println("==================================================")
+	fmt.Println("  DiscoScope - Headless Scan & Export             ")
+	fmt.Println("==================================================")
+	fmt.Printf("  Target Path: %s\n", targetPath)
+	fmt.Printf("  Workers:     %d goroutines\n", workers)
+	if exportJSON != "" {
+		fmt.Printf("  Export JSON: %s\n", exportJSON)
+	}
+	if exportCSV != "" {
+		fmt.Printf("  Export CSV:  %s\n", exportCSV)
+	}
+	fmt.Println("==================================================")
+	fmt.Print("Indexing filesystem...")
+
+	sc := scanner.New(scanner.WithWorkers(workers))
+	startTime := time.Now()
+	rootNode, err := sc.Scan(context.Background(), targetPath)
+	if err != nil && rootNode == nil {
+		fmt.Println(" Failed!")
+		return fmt.Errorf("filesystem scan failed: %w", err)
+	}
+	duration := time.Since(startTime)
+	fmt.Println(" Done!")
+
+	if exportJSON != "" {
+		if err := server.ExportJSONFile(rootNode, exportJSON); err != nil {
+			return fmt.Errorf("failed to export JSON to %q: %w", exportJSON, err)
+		}
+		fmt.Printf("[+] JSON tree exported successfully to: %s\n", exportJSON)
+	}
+
+	if exportCSV != "" {
+		if err := server.ExportCSVFile(rootNode, exportCSV); err != nil {
+			return fmt.Errorf("failed to export CSV to %q: %w", exportCSV, err)
+		}
+		fmt.Printf("[+] CSV tabular report exported successfully to: %s\n", exportCSV)
+	}
+
+	fmt.Println("==================================================")
+	fmt.Println("  Scan Summary")
+	fmt.Println("==================================================")
+	fmt.Printf("  Total Size:      %s (%d bytes)\n", server.FormatBytes(rootNode.Size), rootNode.Size)
+	fmt.Printf("  Files Indexed:   %d\n", rootNode.FileCount)
+	fmt.Printf("  Dirs Indexed:    %d\n", rootNode.DirCount)
+	fmt.Printf("  Scan Duration:   %v\n", duration.Round(time.Millisecond))
+	fmt.Println("==================================================")
+
 	return nil
 }
