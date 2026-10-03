@@ -2724,6 +2724,7 @@
   function onMouseMove(e) {
     if (isDraggingInspector) return;
     const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     const dx = sx - lastMouseX;
     const dy = sy - lastMouseY;
