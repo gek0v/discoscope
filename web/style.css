@@ -1028,11 +1028,37 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  padding: 14px;
+  padding: 10px 14px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+/* Drag Handle & Grab UX */
+.ci-drag-indicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 0 2px 0;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ci-drag-pill {
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background 0.15s ease, width 0.15s ease, opacity 0.15s ease;
+}
+
+.ci-drag-indicator:hover .ci-drag-pill,
+.ci-header:hover ~ .ci-drag-indicator .ci-drag-pill {
+  background: var(--accent-cyan);
+  width: 48px;
 }
 
 .ci-header {
@@ -1040,15 +1066,46 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ci-grip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  flex-shrink: 0;
+  margin-top: 1px;
+  cursor: grab;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.ci-grip-dots {
+  width: 10px;
+  height: 16px;
+  display: block;
+}
+
+.ci-header:hover .ci-grip-icon,
+.ci-drag-indicator:hover + .ci-header .ci-grip-icon {
+  opacity: 1;
+  color: var(--accent-cyan);
+}
+
+.ci-header:hover .ci-drag-pill {
+  background: var(--accent-cyan);
 }
 
 .ci-title-wrap {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
 }
-
 .ci-icon {
   font-size: 22px;
   flex-shrink: 0;
@@ -1128,6 +1185,37 @@ html, body {
 .ci-close-btn:hover {
   color: var(--text-primary);
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* Context Inspector Active Dragging */
+.context-inspector.is-dragging {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  box-shadow: 0 28px 56px -10px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(56, 189, 248, 0.45);
+  opacity: 0.96;
+  transition: none !important;
+}
+
+.context-inspector.is-dragging .ci-header,
+.context-inspector.is-dragging .ci-drag-indicator,
+.context-inspector.is-dragging .ci-grip-icon {
+  cursor: grabbing !important;
+}
+
+.context-inspector.is-dragging .ci-drag-pill {
+  background: var(--accent-cyan);
+  width: 50px;
+}
+
+body.inspector-dragging {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: grabbing !important;
+}
+
+body.inspector-dragging * {
+  cursor: grabbing !important;
 }
 
 .ci-metrics-grid {

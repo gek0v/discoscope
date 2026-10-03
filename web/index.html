@@ -278,8 +278,21 @@
 
         <!-- Floating Contextual Inspector (DESIGN.md §6 Glassmorphism Modal Popover) -->
         <div id="context-inspector" class="context-inspector hidden" role="dialog" aria-labelledby="ci-name">
-          <div class="ci-header">
+          <div class="ci-drag-indicator" id="ci-drag-handle" title="Arrastrar inspector">
+            <span class="ci-drag-pill"></span>
+          </div>
+          <div class="ci-header" id="ci-header">
             <div class="ci-title-wrap">
+              <div class="ci-grip-icon" aria-hidden="true" title="Arrastrar para mover">
+                <svg class="ci-grip-dots svg-icon" viewBox="0 0 10 16" fill="currentColor">
+                  <circle cx="2.5" cy="3" r="1.5"/>
+                  <circle cx="2.5" cy="8" r="1.5"/>
+                  <circle cx="2.5" cy="13" r="1.5"/>
+                  <circle cx="7.5" cy="3" r="1.5"/>
+                  <circle cx="7.5" cy="8" r="1.5"/>
+                  <circle cx="7.5" cy="13" r="1.5"/>
+                </svg>
+              </div>
               <div class="ci-meta">
                 <div class="ci-title-row">
                   <span class="ci-badge" id="ci-badge">DIRECTORIO</span>

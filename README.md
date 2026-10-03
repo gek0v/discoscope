@@ -197,3 +197,11 @@ go test -v -race ./...
 ```
 
 Todas las pruebas se ejecutan con `-race` activo para certificar que la concurrencia entre el pool de workers y los colectores de métricas es 100% segura contra carreras de datos.
+
+---
+
+## Roadmap y Evolución de Arquitectura
+
+Para consultar la planificación técnica detallada de las próximas versiones (deduplicación de hardlinks, FS watching en tiempo real con inotify/kqueue/ReadDirectoryChangesW, telemetría eBPF/ETW por archivo y modo TUI), consulte el documento oficial:
+
+- [ROADMAP.md — Especificación de Ingeniería y Evolución de Arquitectura](ROADMAP.md)

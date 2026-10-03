@@ -93,6 +93,8 @@
 
   // Floating Contextual Inspector (DESIGN.md §6)
   const contextInspector = document.getElementById('context-inspector');
+  const ciHeader = document.getElementById('ci-header');
+  const ciDragHandle = document.getElementById('ci-drag-handle');
   const ciIcon = document.getElementById('ci-icon');
   const ciName = document.getElementById('ci-name');
   const ciBadge = document.getElementById('ci-badge');
@@ -106,7 +108,8 @@
   const btnCiRoot = document.getElementById('btn-ci-root');
   const btnCiCopyPath = document.getElementById('btn-ci-copy-path');
   const ciCopyText = document.getElementById('ci-copy-text');
-
+  let inspectorUserPos = null;
+  let isDraggingInspector = false;
   // Telemetry KPIs & Diagnostics (DESIGN.md §4.2)
   const ioKpiReadVal = document.getElementById('io-kpi-read-val');
   const ioKpiReadPeak = document.getElementById('io-kpi-read-peak');
@@ -2260,6 +2263,118 @@
   // ==========================================================================
   // Floating Contextual Inspector (Glassmorphism Modal Popover — DESIGN.md §6)
   // ==========================================================================
+
+  // Keep inspector bounded strictly within canvasPanel
+  function clampInspectorPos(x, y, elWidth, elHeight) {
+    const pad = 14;
+    const containerW = (canvasPanel && canvasPanel.clientWidth) || viewWidth || 800;
+    const containerH = (canvasPanel && canvasPanel.clientHeight) || viewHeight || 600;
+
+    const w = elWidth || (contextInspector ? contextInspector.offsetWidth : 360) || 360;
+    const h = elHeight || (contextInspector ? contextInspector.offsetHeight : 340) || 340;
+
+    const minX = pad;
+    const maxX = Math.max(pad, containerW - w - pad);
+    const minY = pad;
+    const maxY = Math.max(pad, containerH - h - pad);
+
+    return {
+      x: Math.round(Math.min(maxX, Math.max(minX, x))),
+      y: Math.round(Math.min(maxY, Math.max(minY, y)))
+    };
+  }
+
+  // Default non-intrusive bottom-left placement, respecting HUD legend
+  function getDefaultInspectorPos(elWidth, elHeight) {
+    const pad = 18;
+    const containerW = (canvasPanel && canvasPanel.clientWidth) || viewWidth || 800;
+    const containerH = (canvasPanel && canvasPanel.clientHeight) || viewHeight || 600;
+
+    const w = elWidth || (contextInspector ? contextInspector.offsetWidth : 360) || 360;
+    const h = elHeight || (contextInspector ? contextInspector.offsetHeight : 340) || 340;
+
+    const hudLegend = canvasPanel ? canvasPanel.querySelector('.canvas-hud-legend') : null;
+    let bottomMargin = pad;
+    if (hudLegend && !hudLegend.classList.contains('hidden') && hudLegend.offsetHeight > 0) {
+      bottomMargin = hudLegend.offsetHeight + 24; // cleanly above HUD legend
+    }
+
+    let x = pad;
+    let y = containerH - h - bottomMargin;
+
+    // In compact vertical space, don't overlap top toolbar (approx 60px)
+    if (y < 60) {
+      y = Math.max(pad, containerH - h - pad);
+    }
+
+    return clampInspectorPos(x, y, w, h);
+  }
+
+  function initInspectorDrag() {
+    if (!contextInspector) return;
+
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let initialLeft = 0;
+    let initialTop = 0;
+
+    function onPointerDown(e) {
+      if (e.button !== 0) return; // Left click only
+      if (e.target.closest('button, a, input, textarea, select')) return;
+      if (!e.target.closest('#ci-header, #ci-drag-handle')) return;
+
+      const parentRect = canvasPanel.getBoundingClientRect();
+      const rect = contextInspector.getBoundingClientRect();
+
+      isDraggingInspector = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      initialLeft = rect.left - parentRect.left;
+      initialTop = rect.top - parentRect.top;
+
+      contextInspector.classList.add('is-dragging');
+      document.body.classList.add('inspector-dragging');
+
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    function onPointerMove(e) {
+      if (!isDraggingInspector) return;
+      e.preventDefault();
+
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+
+      const rect = contextInspector.getBoundingClientRect();
+      const newX = initialLeft + dx;
+      const newY = initialTop + dy;
+
+      const clamped = clampInspectorPos(newX, newY, rect.width, rect.height);
+      contextInspector.style.left = `${clamped.x}px`;
+      contextInspector.style.top = `${clamped.y}px`;
+      inspectorUserPos = clamped;
+    }
+
+    function onPointerUp(e) {
+      if (!isDraggingInspector) return;
+      isDraggingInspector = false;
+
+      contextInspector.classList.remove('is-dragging');
+      document.body.classList.remove('inspector-dragging');
+
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    }
+
+    contextInspector.addEventListener('pointerdown', onPointerDown);
+  }
+
   function openInspector(dtoOrNode, screenX, screenY) {
     if (!dtoOrNode || !contextInspector) return;
     inspectedDto = dtoOrNode;
@@ -2345,17 +2460,17 @@
 
     contextInspector.classList.remove('hidden');
     const rect = contextInspector.getBoundingClientRect();
-    const pad = 16;
-    let x = (screenX !== undefined) ? screenX + 16 : viewWidth / 2 - rect.width / 2;
-    let y = (screenY !== undefined) ? screenY + 16 : viewHeight / 2 - rect.height / 2;
 
-    if (x + rect.width > viewWidth - pad) x = viewWidth - rect.width - pad;
-    if (y + rect.height > viewHeight - pad) y = viewHeight - rect.height - pad;
-    x = Math.max(pad, x);
-    y = Math.max(pad, y);
+    let targetPos;
+    if (inspectorUserPos) {
+      targetPos = clampInspectorPos(inspectorUserPos.x, inspectorUserPos.y, rect.width, rect.height);
+      inspectorUserPos = targetPos;
+    } else {
+      targetPos = getDefaultInspectorPos(rect.width, rect.height);
+    }
 
-    contextInspector.style.left = `${x}px`;
-    contextInspector.style.top = `${y}px`;
+    contextInspector.style.left = `${targetPos.x}px`;
+    contextInspector.style.top = `${targetPos.y}px`;
   }
 
   function closeInspector() {
@@ -2607,8 +2722,8 @@
   }
 
   function onMouseMove(e) {
+    if (isDraggingInspector) return;
     const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     const dx = sx - lastMouseX;
     const dy = sy - lastMouseY;
@@ -3397,6 +3512,18 @@
     } else if (currentViewMode === 'sunburst') {
       buildSunburstSectors();
     }
+
+    if (contextInspector && !contextInspector.classList.contains('hidden')) {
+      const ciRect = contextInspector.getBoundingClientRect();
+      const curLeft = parseFloat(contextInspector.style.left) || 0;
+      const curTop = parseFloat(contextInspector.style.top) || 0;
+      const clamped = clampInspectorPos(curLeft, curTop, ciRect.width, ciRect.height);
+      contextInspector.style.left = `${clamped.x}px`;
+      contextInspector.style.top = `${clamped.y}px`;
+      if (inspectorUserPos) {
+        inspectorUserPos = clamped;
+      }
+    }
   }
 
   function setupEventListeners() {
@@ -3668,6 +3795,7 @@
         closeInspector();
       });
     }
+    initInspectorDrag();
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
