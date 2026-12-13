@@ -139,6 +139,20 @@
 
     <!-- Main Workspace -->
     <div class="cockpit-workspace">
+      <!-- Ranked Directory Explorer Sidebar (Active in Variant 3) -->
+      <aside class="dir-rank-sidebar" id="dir-rank-sidebar" aria-label="Directory Size Breakdown">
+        <div class="dir-rank-header">
+          <div class="dir-rank-title-row">
+            <span class="dir-rank-title">Directory Breakdown</span>
+            <span class="dir-rank-count mono" id="dir-rank-count">0 items</span>
+          </div>
+          <div class="dir-rank-sub mono" id="dir-rank-path">-</div>
+        </div>
+        <div class="dir-rank-list" id="dir-rank-list">
+          <div class="dir-rank-empty">Waiting for scan...</div>
+        </div>
+      </aside>
+
       <!-- Central Visualization Area -->
       <section class="canvas-panel" id="canvas-panel">
         <!-- View & Breadcrumb HUD Toolbar -->
@@ -273,11 +287,14 @@
         <!-- Bottom HUD Legend & Visible Counter -->
         <div class="canvas-hud-legend" id="canvas-hud-legend">
           <div class="legend-scale">
-            <span class="legend-chip"><span class="chip-color chip-light"></span> &lt; 500 MB</span>
-            <span class="legend-chip"><span class="chip-color chip-med"></span> 500 MB – 5 GB</span>
-            <span class="legend-chip"><span class="chip-color chip-heavy"></span> 5 GB – 20 GB</span>
-            <span class="legend-chip"><span class="chip-color chip-massive"></span> &gt; 20 GB</span>
+            <span class="legend-chip"><span class="chip-color chip-light"></span> <span id="legend-l1">&lt; 500 MB</span></span>
+            <span class="legend-chip"><span class="chip-color chip-med"></span> <span id="legend-l2">500 MB – 5 GB</span></span>
+            <span class="legend-chip"><span class="chip-color chip-heavy"></span> <span id="legend-l3">5 GB – 20 GB</span></span>
+            <span class="legend-chip"><span class="chip-color chip-massive"></span> <span id="legend-l4">&gt; 20 GB</span></span>
           </div>
+          <button type="button" id="btn-color-mode" class="hud-btn legend-mode-btn" title="Switch between absolute size tiers and relative share heat">
+            <span id="color-mode-label">Color: Tiers</span>
+          </button>
           <div class="hud-counter">
             <span id="canvas-node-count" class="mono">0</span> <span id="canvas-node-label">visible nodes</span>
           </div>

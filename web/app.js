@@ -221,233 +221,273 @@
   let sortAsc = false;
   let searchFilter = '';
 
-  // Live UI Design Variant State (1-5)
+  // Live UI Design Variant State (1-5) & Color Mode
   let currentVariant = '1';
+  let colorMode = 'tiers'; // 'tiers' (absolute GB) | 'relative' (% of root)
+  let userSidebarPreference = null; // null | boolean (true = collapsed)
   const VARIANT_CANVAS_THEMES = {
     '1': {
-      name: 'Obsidian Precision',
+      name: 'Vivid Cockpit',
       bg: '#09090b',
       gridType: 'dots',
       gridStep: 30,
       gridColor: 'rgba(255, 255, 255, 0.08)',
       gridDotRadius: 0.9,
       linkStyle: 'bezier',
-      linkBase: 'rgba(255, 255, 255, 0.12)',
-      linkChild: 'rgba(56, 189, 248, 0.42)',
+      linkBase: 'rgba(255, 255, 255, 0.14)',
+      linkChild: 'rgba(56, 189, 248, 0.48)',
       linkActive: '#38bdf8',
       nodeSurface: '#121216',
       nodeActiveGlow: '#fafafa',
-      nodeStyle: 'precision',
       labelBg: 'rgba(17, 17, 20, 0.94)',
-      labelBorder: 'rgba(255, 255, 255, 0.12)',
+      labelBorder: 'rgba(255, 255, 255, 0.15)',
       labelText: '#fafafa',
       labelSizeText: '#a1a1aa',
       labelRadius: 5,
-      treemapGap: 1,
-      treemapRadius: 2,
+      treemapGap: 1.5,
+      treemapRadius: 3,
       treemapStroke: '#09090b',
-      treemapHoverStroke: '#fafafa',
-      treemapText: '#fafafa',
-      treemapSubText: '#a1a1aa',
+      treemapHoverStroke: '#ffffff',
+      treemapText: '#ffffff',
+      treemapSubText: 'rgba(255, 255, 255, 0.82)',
       sunburstBorder: '#09090b',
-      sunburstHoverStroke: '#fafafa',
-      sunburstGuide: 'rgba(255, 255, 255, 0.05)',
+      sunburstHoverStroke: '#ffffff',
+      sunburstGuide: 'rgba(255, 255, 255, 0.06)',
       sunburstCoreBg: '#121216',
-      sunburstCoreStroke: 'rgba(255, 255, 255, 0.18)',
+      sunburstCoreStroke: 'rgba(255, 255, 255, 0.24)',
       sunburstCoreText: '#fafafa',
       sunburstCoreSub: '#a1a1aa',
       sunburstCoreAccent: '#38bdf8',
       sunburstLabelBg: 'rgba(17, 17, 20, 0.90)',
-      sunburstLabelBorder: 'rgba(255, 255, 255, 0.14)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.16)',
       sunburstLabelText: '#fafafa',
       palette: {
-        light:   { dirFill: 'rgba(16, 185, 129, 0.16)',  dirStroke: '#10b981', fileFill: 'rgba(16, 185, 129, 0.12)',  fileStroke: '#34d399', tmFill: '#122620', sunFill: '#153229' },
-        med:     { dirFill: 'rgba(59, 130, 246, 0.16)',  dirStroke: '#3b82f6', fileFill: 'rgba(59, 130, 246, 0.12)',  fileStroke: '#60a5fa', tmFill: '#142038', sunFill: '#182b4d' },
-        heavy:   { dirFill: 'rgba(245, 158, 11, 0.16)',  dirStroke: '#f59e0b', fileFill: 'rgba(245, 158, 11, 0.12)',  fileStroke: '#fbbf24', tmFill: '#291f10', sunFill: '#3b2c14' },
-        massive: { dirFill: 'rgba(244, 63, 94, 0.17)',   dirStroke: '#f43f5e', fileFill: 'rgba(244, 63, 94, 0.12)',   fileStroke: '#fb7185', tmFill: '#2b131b', sunFill: '#3f1724' },
-        cluster: { dirFill: 'rgba(161, 161, 170, 0.10)', dirStroke: '#71717a', fileFill: 'rgba(161, 161, 170, 0.10)', fileStroke: '#71717a', tmFill: '#1c1c21', sunFill: '#27272e' }
+        light:   { dirFill: '#10b981', dirFillEnd: '#047857', dirStroke: '#6ee7b7', dirText: '#ffffff', fileFill: 'rgba(16, 185, 129, 0.72)',  fileStroke: '#6ee7b7', tmFill: '#059669', sunFill: '#10b981' },
+        med:     { dirFill: '#3b82f6', dirFillEnd: '#1d4ed8', dirStroke: '#93c5fd', dirText: '#ffffff', fileFill: 'rgba(59, 130, 246, 0.72)',  fileStroke: '#93c5fd', tmFill: '#2563eb', sunFill: '#3b82f6' },
+        heavy:   { dirFill: '#f59e0b', dirFillEnd: '#b45309', dirStroke: '#fde68a', dirText: '#ffffff', fileFill: 'rgba(245, 158, 11, 0.76)',  fileStroke: '#fcd34d', tmFill: '#d97706', sunFill: '#f59e0b' },
+        massive: { dirFill: '#f43f5e', dirFillEnd: '#be123c', dirStroke: '#fda4af', dirText: '#ffffff', fileFill: 'rgba(244, 63, 94, 0.78)',   fileStroke: '#fda4af', tmFill: '#e11d48', sunFill: '#f43f5e' },
+        cluster: { dirFill: '#475569', dirFillEnd: '#334155', dirStroke: '#94a3b8', dirText: '#f8fafc', fileFill: 'rgba(100, 116, 139, 0.65)', fileStroke: '#94a3b8', tmFill: '#334155', sunFill: '#475569' }
       }
     },
     '2': {
-      name: 'Spatial Canvas',
-      bg: '#0b0c0f',
+      name: 'Spatial Studio',
+      bg: '#0b0c10',
       gridType: 'crosshair',
       gridStep: 36,
       gridColor: 'rgba(255, 255, 255, 0.08)',
       gridDotRadius: 1.0,
       linkStyle: 'bezier',
-      linkBase: 'rgba(255, 255, 255, 0.14)',
-      linkChild: 'rgba(59, 130, 246, 0.50)',
-      linkActive: '#3b82f6',
-      nodeSurface: '#14171d',
-      nodeActiveGlow: '#3b82f6',
-      nodeStyle: 'spatial',
-      labelBg: 'rgba(19, 21, 26, 0.94)',
-      labelBorder: 'rgba(255, 255, 255, 0.14)',
-      labelText: '#f3f4f6',
+      linkBase: 'rgba(255, 255, 255, 0.16)',
+      linkChild: 'rgba(96, 165, 250, 0.55)',
+      linkActive: '#60a5fa',
+      nodeSurface: '#13161d',
+      nodeActiveGlow: '#ffffff',
+      labelBg: 'rgba(18, 21, 28, 0.94)',
+      labelBorder: 'rgba(255, 255, 255, 0.16)',
+      labelText: '#f9fafb',
       labelSizeText: '#9ca3af',
       labelRadius: 999,
       treemapGap: 3,
-      treemapRadius: 5,
-      treemapStroke: 'rgba(255, 255, 255, 0.08)',
-      treemapHoverStroke: '#3b82f6',
-      treemapText: '#f9fafb',
-      treemapSubText: '#9ca3af',
-      sunburstBorder: '#0b0c0f',
+      treemapRadius: 6,
+      treemapStroke: 'rgba(255, 255, 255, 0.16)',
+      treemapHoverStroke: '#ffffff',
+      treemapText: '#ffffff',
+      treemapSubText: 'rgba(255, 255, 255, 0.85)',
+      sunburstBorder: '#0b0c10',
       sunburstHoverStroke: '#ffffff',
-      sunburstGuide: 'rgba(255, 255, 255, 0.06)',
-      sunburstCoreBg: '#14171d',
-      sunburstCoreStroke: '#3b82f6',
+      sunburstGuide: 'rgba(255, 255, 255, 0.07)',
+      sunburstCoreBg: '#13161d',
+      sunburstCoreStroke: '#60a5fa',
       sunburstCoreText: '#f9fafb',
       sunburstCoreSub: '#9ca3af',
       sunburstCoreAccent: '#60a5fa',
-      sunburstLabelBg: 'rgba(19, 21, 26, 0.90)',
-      sunburstLabelBorder: 'rgba(255, 255, 255, 0.14)',
-      sunburstLabelText: '#f3f4f6',
+      sunburstLabelBg: 'rgba(18, 21, 28, 0.92)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.16)',
+      sunburstLabelText: '#f9fafb',
       palette: {
-        light:   { dirFill: 'rgba(148, 163, 184, 0.10)', dirStroke: '#64748b', fileFill: 'rgba(148, 163, 184, 0.08)', fileStroke: '#94a3b8', tmFill: '#171b22', sunFill: '#1f2530' },
-        med:     { dirFill: 'rgba(59, 130, 246, 0.16)',  dirStroke: '#3b82f6', fileFill: 'rgba(59, 130, 246, 0.12)',  fileStroke: '#60a5fa', tmFill: '#16233b', sunFill: '#1b2e52' },
-        heavy:   { dirFill: 'rgba(96, 165, 250, 0.22)',  dirStroke: '#60a5fa', fileFill: 'rgba(96, 165, 250, 0.15)',  fileStroke: '#93c5fd', tmFill: '#1c2f52', sunFill: '#243d6b' },
-        massive: { dirFill: 'rgba(59, 130, 246, 0.30)',  dirStroke: '#93c5fd', fileFill: 'rgba(59, 130, 246, 0.20)',  fileStroke: '#bfdbfe', tmFill: '#213a6b', sunFill: '#294c8c' },
-        cluster: { dirFill: 'rgba(100, 116, 139, 0.12)', dirStroke: '#64748b', fileFill: 'rgba(100, 116, 139, 0.10)', fileStroke: '#64748b', tmFill: '#191c22', sunFill: '#222730' }
+        light:   { dirFill: '#14b8a6', dirFillEnd: '#0f766e', dirStroke: '#5eead4', dirText: '#ffffff', fileFill: 'rgba(20, 184, 166, 0.72)',  fileStroke: '#5eead4', tmFill: '#0d9488', sunFill: '#14b8a6' },
+        med:     { dirFill: '#3b82f6', dirFillEnd: '#1e40af', dirStroke: '#93c5fd', dirText: '#ffffff', fileFill: 'rgba(59, 130, 246, 0.74)',  fileStroke: '#93c5fd', tmFill: '#2563eb', sunFill: '#3b82f6' },
+        heavy:   { dirFill: '#f59e0b', dirFillEnd: '#b45309', dirStroke: '#fcd34d', dirText: '#ffffff', fileFill: 'rgba(245, 158, 11, 0.76)',  fileStroke: '#fcd34d', tmFill: '#d97706', sunFill: '#f59e0b' },
+        massive: { dirFill: '#ef4444', dirFillEnd: '#b91c1c', dirStroke: '#fca5a5', dirText: '#ffffff', fileFill: 'rgba(239, 68, 68, 0.78)',   fileStroke: '#fca5a5', tmFill: '#dc2626', sunFill: '#ef4444' },
+        cluster: { dirFill: '#475569', dirFillEnd: '#334155', dirStroke: '#94a3b8', dirText: '#f8fafc', fileFill: 'rgba(100, 116, 139, 0.65)', fileStroke: '#94a3b8', tmFill: '#334155', sunFill: '#475569' }
       }
     },
     '3': {
-      name: 'Engineering Instrument',
+      name: 'Tri-Pane Explorer',
       bg: '#0a0d12',
       gridType: 'lines',
       gridStep: 44,
-      gridColor: 'rgba(51, 65, 85, 0.22)',
+      gridColor: 'rgba(51, 65, 85, 0.24)',
       gridDotRadius: 1.0,
       linkStyle: 'taut',
-      linkBase: '#2a3546',
-      linkChild: 'rgba(34, 211, 238, 0.45)',
+      linkBase: '#334155',
+      linkChild: 'rgba(34, 211, 238, 0.55)',
       linkActive: '#22d3ee',
       nodeSurface: '#0f131a',
       nodeActiveGlow: '#22d3ee',
-      nodeStyle: 'instrument',
       labelBg: 'rgba(15, 19, 26, 0.96)',
-      labelBorder: '#2a3546',
-      labelText: '#e6edf3',
+      labelBorder: '#334155',
+      labelText: '#f8fafc',
       labelSizeText: '#22d3ee',
       labelRadius: 2,
       treemapGap: 1,
       treemapRadius: 0,
       treemapStroke: '#0a0d12',
       treemapHoverStroke: '#22d3ee',
-      treemapText: '#e6edf3',
-      treemapSubText: '#94a3b8',
+      treemapText: '#ffffff',
+      treemapSubText: 'rgba(255, 255, 255, 0.84)',
       sunburstBorder: '#0a0d12',
       sunburstHoverStroke: '#22d3ee',
-      sunburstGuide: 'rgba(34, 211, 238, 0.10)',
+      sunburstGuide: 'rgba(34, 211, 238, 0.12)',
       sunburstCoreBg: '#0f131a',
       sunburstCoreStroke: '#22d3ee',
-      sunburstCoreText: '#e6edf3',
+      sunburstCoreText: '#f8fafc',
       sunburstCoreSub: '#94a3b8',
       sunburstCoreAccent: '#22d3ee',
       sunburstLabelBg: 'rgba(15, 19, 26, 0.94)',
       sunburstLabelBorder: '#334155',
-      sunburstLabelText: '#e6edf3',
+      sunburstLabelText: '#f8fafc',
       palette: {
-        light:   { dirFill: 'rgba(16, 185, 129, 0.16)', dirStroke: '#10b981', fileFill: 'rgba(16, 185, 129, 0.10)', fileStroke: '#34d399', tmFill: '#0e241f', sunFill: '#12332c' },
-        med:     { dirFill: 'rgba(34, 211, 238, 0.15)', dirStroke: '#22d3ee', fileFill: 'rgba(34, 211, 238, 0.10)', fileStroke: '#67e8f9', tmFill: '#102430', sunFill: '#153445' },
-        heavy:   { dirFill: 'rgba(245, 158, 11, 0.17)', dirStroke: '#f59e0b', fileFill: 'rgba(245, 158, 11, 0.11)', fileStroke: '#fbbf24', tmFill: '#291e0d', sunFill: '#3b2b10' },
-        massive: { dirFill: 'rgba(244, 63, 94, 0.18)',  dirStroke: '#f43f5e', fileFill: 'rgba(244, 63, 94, 0.12)',  fileStroke: '#fb7185', tmFill: '#2c121b', sunFill: '#401826' },
-        cluster: { dirFill: 'rgba(100, 116, 139, 0.14)', dirStroke: '#64748b', fileFill: 'rgba(100, 116, 139, 0.10)', fileStroke: '#64748b', tmFill: '#161c26', sunFill: '#1f2836' }
+        light:   { dirFill: '#10b981', dirFillEnd: '#065f46', dirStroke: '#34d399', dirText: '#ffffff', fileFill: 'rgba(16, 185, 129, 0.75)', dirBar: '#10b981', fileStroke: '#34d399', tmFill: '#047857', sunFill: '#10b981' },
+        med:     { dirFill: '#0ea5e9', dirFillEnd: '#0369a1', dirStroke: '#38bdf8', dirText: '#ffffff', fileFill: 'rgba(14, 165, 233, 0.75)', dirBar: '#38bdf8', fileStroke: '#7dd3fc', tmFill: '#0284c7', sunFill: '#0ea5e9' },
+        heavy:   { dirFill: '#f59e0b', dirFillEnd: '#b45309', dirStroke: '#fbbf24', dirText: '#ffffff', fileFill: 'rgba(245, 158, 11, 0.78)', dirBar: '#f59e0b', fileStroke: '#fcd34d', tmFill: '#d97706', sunFill: '#f59e0b' },
+        massive: { dirFill: '#f43f5e', dirFillEnd: '#9f1239', dirStroke: '#fb7185', dirText: '#ffffff', fileFill: 'rgba(244, 63, 94, 0.80)',  dirBar: '#f43f5e', fileStroke: '#fda4af', tmFill: '#be123c', sunFill: '#f43f5e' },
+        cluster: { dirFill: '#475569', dirFillEnd: '#1e293b', dirStroke: '#94a3b8', dirText: '#f8fafc', fileFill: 'rgba(100, 116, 139, 0.65)', dirBar: '#64748b', fileStroke: '#94a3b8', tmFill: '#334155', sunFill: '#475569' }
       }
     },
     '4': {
-      name: 'Frosted Glass Studio',
-      bg: '#080c17',
+      name: 'Bento Studio',
+      bg: '#090d18',
       gridType: 'dots',
       gridStep: 32,
-      gridColor: 'rgba(148, 163, 184, 0.15)',
+      gridColor: 'rgba(148, 163, 184, 0.16)',
       gridDotRadius: 1.0,
       linkStyle: 'bezier',
-      linkBase: 'rgba(148, 163, 184, 0.22)',
-      linkChild: 'rgba(125, 211, 252, 0.48)',
+      linkBase: 'rgba(148, 163, 184, 0.25)',
+      linkChild: 'rgba(125, 211, 252, 0.55)',
       linkActive: '#7dd3fc',
-      nodeSurface: 'rgba(24, 31, 52, 0.72)',
-      nodeActiveGlow: '#7dd3fc',
-      nodeStyle: 'frosted',
-      labelBg: 'rgba(22, 28, 48, 0.88)',
-      labelBorder: 'rgba(255, 255, 255, 0.16)',
+      nodeSurface: 'rgba(24, 31, 52, 0.85)',
+      nodeActiveGlow: '#ffffff',
+      labelBg: 'rgba(22, 28, 48, 0.90)',
+      labelBorder: 'rgba(255, 255, 255, 0.18)',
       labelText: '#f8fafc',
       labelSizeText: '#cbd5e1',
       labelRadius: 999,
       treemapGap: 4,
-      treemapRadius: 7,
-      treemapStroke: 'rgba(255, 255, 255, 0.14)',
+      treemapRadius: 8,
+      treemapStroke: 'rgba(255, 255, 255, 0.22)',
       treemapHoverStroke: '#ffffff',
-      treemapText: '#f8fafc',
-      treemapSubText: '#cbd5e1',
-      sunburstBorder: 'rgba(8, 12, 23, 0.65)',
+      treemapText: '#ffffff',
+      treemapSubText: 'rgba(255, 255, 255, 0.85)',
+      sunburstBorder: 'rgba(9, 13, 24, 0.72)',
       sunburstHoverStroke: '#ffffff',
       sunburstGuide: 'rgba(255, 255, 255, 0.08)',
-      sunburstCoreBg: 'rgba(24, 31, 52, 0.84)',
-      sunburstCoreStroke: 'rgba(255, 255, 255, 0.25)',
+      sunburstCoreBg: 'rgba(24, 31, 52, 0.88)',
+      sunburstCoreStroke: 'rgba(255, 255, 255, 0.28)',
       sunburstCoreText: '#f8fafc',
       sunburstCoreSub: '#cbd5e1',
       sunburstCoreAccent: '#7dd3fc',
-      sunburstLabelBg: 'rgba(22, 28, 48, 0.86)',
-      sunburstLabelBorder: 'rgba(255, 255, 255, 0.18)',
+      sunburstLabelBg: 'rgba(22, 28, 48, 0.88)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.20)',
       sunburstLabelText: '#f8fafc',
       palette: {
-        light:   { dirFill: 'rgba(110, 231, 183, 0.18)', dirStroke: '#6ee7b7', fileFill: 'rgba(110, 231, 183, 0.12)', fileStroke: '#a7f3d0', tmFill: 'rgba(16, 185, 129, 0.28)', sunFill: 'rgba(110, 231, 183, 0.56)' },
-        med:     { dirFill: 'rgba(125, 211, 252, 0.18)', dirStroke: '#7dd3fc', fileFill: 'rgba(125, 211, 252, 0.12)', fileStroke: '#bae6fd', tmFill: 'rgba(59, 130, 246, 0.30)', sunFill: 'rgba(125, 211, 252, 0.56)' },
-        heavy:   { dirFill: 'rgba(252, 211, 77, 0.19)',  dirStroke: '#fcd34d', fileFill: 'rgba(252, 211, 77, 0.13)',  fileStroke: '#fde68a', tmFill: 'rgba(245, 158, 11, 0.30)', sunFill: 'rgba(252, 211, 77, 0.58)' },
-        massive: { dirFill: 'rgba(253, 164, 175, 0.22)', dirStroke: '#fda4af', fileFill: 'rgba(253, 164, 175, 0.14)', fileStroke: '#fecdd3', tmFill: 'rgba(244, 63, 94, 0.32)',  sunFill: 'rgba(253, 164, 175, 0.62)' },
-        cluster: { dirFill: 'rgba(148, 163, 184, 0.14)', dirStroke: '#94a3b8', fileFill: 'rgba(148, 163, 184, 0.10)', fileStroke: '#cbd5e1', tmFill: 'rgba(100, 116, 139, 0.25)', sunFill: 'rgba(148, 163, 184, 0.42)' }
+        light:   { dirFill: '#34d399', dirFillEnd: '#059669', dirStroke: '#a7f3d0', dirText: '#ffffff', fileFill: 'rgba(52, 211, 153, 0.72)',  fileStroke: '#a7f3d0', tmFill: '#059669', sunFill: '#34d399' },
+        med:     { dirFill: '#60a5fa', dirFillEnd: '#2563eb', dirStroke: '#bfdbfe', dirText: '#ffffff', fileFill: 'rgba(96, 165, 250, 0.74)',  fileStroke: '#bfdbfe', tmFill: '#2563eb', sunFill: '#60a5fa' },
+        heavy:   { dirFill: '#fbbf24', dirFillEnd: '#d97706', dirStroke: '#fef08a', dirText: '#ffffff', fileFill: 'rgba(251, 191, 36, 0.76)',  fileStroke: '#fef08a', tmFill: '#d97706', sunFill: '#fbbf24' },
+        massive: { dirFill: '#fb7185', dirFillEnd: '#e11d48', dirStroke: '#fecdd3', dirText: '#ffffff', fileFill: 'rgba(251, 113, 133, 0.78)', fileStroke: '#fecdd3', tmFill: '#e11d48', sunFill: '#fb7185' },
+        cluster: { dirFill: '#64748b', dirFillEnd: '#475569', dirStroke: '#cbd5e1', dirText: '#f8fafc', fileFill: 'rgba(100, 116, 139, 0.68)', fileStroke: '#cbd5e1', tmFill: '#475569', sunFill: '#64748b' }
       }
     },
     '5': {
-      name: 'Swiss Technical Light',
-      bg: '#f2f4f7',
+      name: 'Swiss Daylight Studio',
+      bg: '#f1f4f8',
       gridType: 'dots',
       gridStep: 28,
-      gridColor: 'rgba(100, 116, 139, 0.24)',
+      gridColor: 'rgba(100, 116, 139, 0.25)',
       gridDotRadius: 0.9,
       linkStyle: 'bezier',
-      linkBase: '#cbd5e1',
-      linkChild: 'rgba(29, 78, 216, 0.45)',
+      linkBase: '#94a3b8',
+      linkChild: 'rgba(37, 99, 235, 0.55)',
       linkActive: '#ff4f00',
       nodeSurface: '#ffffff',
       nodeActiveGlow: '#ff4f00',
-      nodeStyle: 'swiss',
-      labelBg: 'rgba(255, 255, 255, 0.96)',
-      labelBorder: '#d1d5db',
-      labelText: '#111827',
-      labelSizeText: '#4b5563',
+      labelBg: 'rgba(255, 255, 255, 0.97)',
+      labelBorder: '#cbd5e1',
+      labelText: '#0f172a',
+      labelSizeText: '#475569',
       labelRadius: 4,
       treemapGap: 2,
       treemapRadius: 3,
       treemapStroke: '#ffffff',
-      treemapHoverStroke: '#ff4f00',
-      treemapText: '#111827',
-      treemapSubText: '#374151',
+      treemapHoverStroke: '#0f172a',
+      treemapText: '#ffffff',
+      treemapSubText: 'rgba(255, 255, 255, 0.88)',
       sunburstBorder: '#ffffff',
-      sunburstHoverStroke: '#111827',
-      sunburstGuide: 'rgba(17, 24, 39, 0.08)',
+      sunburstHoverStroke: '#0f172a',
+      sunburstGuide: 'rgba(15, 23, 42, 0.08)',
       sunburstCoreBg: '#ffffff',
-      sunburstCoreStroke: '#111827',
-      sunburstCoreText: '#111827',
-      sunburstCoreSub: '#4b5563',
+      sunburstCoreStroke: '#0f172a',
+      sunburstCoreText: '#0f172a',
+      sunburstCoreSub: '#475569',
       sunburstCoreAccent: '#ff4f00',
-      sunburstLabelBg: 'rgba(255, 255, 255, 0.94)',
+      sunburstLabelBg: 'rgba(255, 255, 255, 0.95)',
       sunburstLabelBorder: '#cbd5e1',
-      sunburstLabelText: '#111827',
+      sunburstLabelText: '#0f172a',
       palette: {
-        light:   { dirFill: '#ecfdf5', dirStroke: '#059669', fileFill: '#f0fdf4', fileStroke: '#10b981', tmFill: '#d1fae5', sunFill: '#34d399' },
-        med:     { dirFill: '#eff6ff', dirStroke: '#1d4ed8', fileFill: '#eff6ff', fileStroke: '#3b82f6', tmFill: '#dbeafe', sunFill: '#60a5fa' },
-        heavy:   { dirFill: '#fffbeb', dirStroke: '#d97706', fileFill: '#fefce8', fileStroke: '#f59e0b', tmFill: '#fef3c7', sunFill: '#fbbf24' },
-        massive: { dirFill: '#fff1f2', dirStroke: '#ff4f00', fileFill: '#fef2f2', fileStroke: '#dc2626', tmFill: '#ffe4e6', sunFill: '#f87171' },
-        cluster: { dirFill: '#f3f4f6', dirStroke: '#6b7280', fileFill: '#f9fafb', fileStroke: '#9ca3af', tmFill: '#e5e7eb', sunFill: '#cbd5e1' }
+        light:   { dirFill: '#10b981', dirFillEnd: '#059669', dirStroke: '#047857', dirText: '#ffffff', fileFill: '#34d399', fileStroke: '#059669', tmFill: '#10b981', sunFill: '#10b981' },
+        med:     { dirFill: '#3b82f6', dirFillEnd: '#2563eb', dirStroke: '#1d4ed8', dirText: '#ffffff', fileFill: '#60a5fa', fileStroke: '#2563eb', tmFill: '#2563eb', sunFill: '#3b82f6' },
+        heavy:   { dirFill: '#f59e0b', dirFillEnd: '#d97706', dirStroke: '#b45309', dirText: '#ffffff', fileFill: '#fbbf24', fileStroke: '#d97706', tmFill: '#d97706', sunFill: '#f59e0b' },
+        massive: { dirFill: '#ef4444', dirFillEnd: '#dc2626', dirStroke: '#b91c1c', dirText: '#ffffff', fileFill: '#f87171', fileStroke: '#dc2626', tmFill: '#dc2626', sunFill: '#ef4444' },
+        cluster: { dirFill: '#94a3b8', dirFillEnd: '#64748b', dirStroke: '#475569', dirText: '#ffffff', fileFill: '#cbd5e1', fileStroke: '#64748b', tmFill: '#64748b', sunFill: '#94a3b8' }
       }
     }
   };
 
   function getActiveTheme() {
     return VARIANT_CANVAS_THEMES[currentVariant] || VARIANT_CANVAS_THEMES['1'];
+  }
+
+  function updateColorLegend() {
+    const l1 = document.getElementById('legend-l1');
+    const l2 = document.getElementById('legend-l2');
+    const l3 = document.getElementById('legend-l3');
+    const l4 = document.getElementById('legend-l4');
+    const btn = document.getElementById('btn-color-mode');
+    const lbl = document.getElementById('color-mode-label');
+
+    if (colorMode === 'relative') {
+      if (l1) l1.textContent = '< 3%';
+      if (l2) l2.textContent = '3% – 12%';
+      if (l3) l3.textContent = '12% – 30%';
+      if (l4) l4.textContent = '> 30%';
+      if (lbl) lbl.textContent = 'Color: Relative';
+      if (btn) btn.classList.add('active');
+    } else {
+      if (l1) l1.textContent = '< 500 MB';
+      if (l2) l2.textContent = '500 MB – 5 GB';
+      if (l3) l3.textContent = '5 GB – 20 GB';
+      if (l4) l4.textContent = '> 20 GB';
+      if (lbl) lbl.textContent = 'Color: Tiers';
+      if (btn) btn.classList.remove('active');
+    }
+  }
+
+  function recolorAllViews() {
+    nodes.forEach(n => {
+      n.color = n.isOthersCluster ? getClusterColor() : getNodeColor(n.size, n.isDir, n.parentSize);
+    });
+    if (currentViewMode === 'treemap') {
+      buildTreemapLayout();
+    } else if (currentViewMode === 'sunburst') {
+      buildSunburstSectors();
+    }
+    renderDirRankList();
+  }
+
+  function setColorMode(mode) {
+    colorMode = mode === 'relative' ? 'relative' : 'tiers';
+    updateColorLegend();
+    recolorAllViews();
   }
 
   function applyVariant(variantId, persist = true) {
@@ -461,6 +501,17 @@
       btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
     });
 
+    // Variant 2 is a 100% spatial canvas with on-demand telemetry drawer
+    if (ioSidebar) {
+      if (v === '2') {
+        ioSidebar.classList.add('collapsed');
+        if (sidebarToggleIcon) sidebarToggleIcon.textContent = '⇤';
+      } else if (userSidebarPreference !== true) {
+        ioSidebar.classList.remove('collapsed');
+        if (sidebarToggleIcon) sidebarToggleIcon.textContent = '⇥';
+      }
+    }
+
     if (persist) {
       try {
         localStorage.setItem('discoscope-variant', v);
@@ -472,17 +523,12 @@
       } catch (_) {}
     }
 
-    // Recolor live graph nodes, treemap cells, and sunburst sectors
-    nodes.forEach(n => {
-      n.color = n.isOthersCluster ? getClusterColor() : getNodeColor(n.size, n.isDir);
-    });
-    if (currentViewMode === 'treemap') {
-      buildTreemapLayout();
-    } else if (currentViewMode === 'sunburst') {
-      buildSunburstSectors();
-    }
+    recolorAllViews();
     requestAnimationFrame(() => {
       handleResize();
+      if (currentViewMode === 'graph' && nodes.size > 0) {
+        fitViewToGraph(true);
+      }
       if (contextInspector && !contextInspector.classList.contains('hidden') && !inspectorUserPos) {
         const rect = contextInspector.getBoundingClientRect();
         const pos = getDefaultInspectorPos(rect.width, rect.height);
@@ -510,6 +556,7 @@
       });
     });
 
+    updateColorLegend();
     applyVariant(initial, false);
   }
 
@@ -572,8 +619,16 @@
     return null;
   }
 
-  // Adaptive Semantic Color Palette (Variant-calibrated)
-  function getSeverityTag(size) {
+  // Adaptive Semantic Color Palette (Color-first: Tiers or Relative Heat)
+  function getSeverityTag(size, refSize) {
+    if (colorMode === 'relative') {
+      const rootBytes = (currentScanData && currentScanData.root && currentScanData.root.size) || refSize || size || 1;
+      const pct = (size / Math.max(rootBytes, 1)) * 100;
+      if (pct >= 30) return 'massive';
+      if (pct >= 12) return 'heavy';
+      if (pct >= 3) return 'med';
+      return 'light';
+    }
     if (size < 500 * MB) return 'light';
     if (size < 5 * GB) return 'med';
     if (size < 20 * GB) return 'heavy';
@@ -585,26 +640,76 @@
     const p = t.palette.cluster;
     return {
       fill: p.dirFill,
+      fillEnd: p.dirFillEnd,
       stroke: p.dirStroke,
+      text: p.dirText,
       tmFill: p.tmFill,
       sunFill: p.sunFill,
-      aura: 'rgba(148, 163, 184, 0.18)',
+      aura: 'rgba(148, 163, 184, 0.20)',
       tag: 'cluster'
     };
   }
 
-  function getNodeColor(size, isDir) {
+  function getNodeColor(size, isDir, refSize) {
     const t = getActiveTheme();
-    const tag = getSeverityTag(size);
+    const tag = getSeverityTag(size, refSize);
     const p = t.palette[tag];
     return {
       fill: isDir ? p.dirFill : p.fileFill,
+      fillEnd: isDir ? (p.dirFillEnd || p.dirFill) : p.fileFill,
       stroke: isDir ? p.dirStroke : p.fileStroke,
+      text: p.dirText || '#ffffff',
       tmFill: p.tmFill,
       sunFill: p.sunFill,
       aura: 'rgba(56, 189, 248, 0.16)',
       tag
     };
+  }
+
+  function renderDirRankList(targetDto) {
+    const listEl = document.getElementById('dir-rank-list');
+    const countEl = document.getElementById('dir-rank-count');
+    const pathEl = document.getElementById('dir-rank-path');
+    if (!listEl) return;
+
+    const dto = targetDto || (currentScanData && currentScanData.root);
+    if (!dto || !Array.isArray(dto.children) || dto.children.length === 0) {
+      if (countEl) countEl.textContent = '0 items';
+      if (pathEl) pathEl.textContent = (dto && dto.path) || '-';
+      listEl.innerHTML = '<div class="dir-rank-empty">No child entries</div>';
+      return;
+    }
+
+    const sorted = [...dto.children].sort((a, b) => (b.size || 0) - (a.size || 0));
+    const parentSize = Math.max(dto.size || 1, 1);
+    if (countEl) countEl.textContent = `${sorted.length} items`;
+    if (pathEl) {
+      pathEl.textContent = dto.path || dto.name || '-';
+      pathEl.title = dto.path || '';
+    }
+
+    let html = '';
+    for (const child of sorted.slice(0, 60)) {
+      const isDir = Boolean(child.is_dir !== undefined ? child.is_dir : child.isDir);
+      const col = getNodeColor(child.size || 0, isDir, parentSize);
+      const pct = Math.min(100, ((child.size || 0) / parentSize) * 100);
+      const isActive = activeNavPath && normalizePath(activeNavPath) === normalizePath(child.path);
+      html += `
+        <div class="dir-rank-item ${isActive ? 'active' : ''}" data-rank-path="${escapeHtml(child.path)}" data-is-dir="${isDir ? '1' : '0'}" title="${escapeHtml(child.path)}">
+          <div class="dir-rank-row">
+            <span class="dir-rank-name">
+              <span class="dir-rank-dot" style="background: ${col.fill};"></span>
+              <span class="dir-rank-label">${escapeHtml(child.name || child.path)}</span>
+            </span>
+            <span class="dir-rank-size mono">${formatBytes(child.size || 0)}</span>
+          </div>
+          <div class="dir-rank-bar-track">
+            <div class="dir-rank-bar-fill" style="width: ${Math.max(2, pct).toFixed(1)}%; background: ${col.fill};"></div>
+          </div>
+        </div>
+      `;
+    }
+    listEl.innerHTML = html;
   }
 
   // Adaptive Node Radius Scaling
@@ -649,7 +754,8 @@
   function createGraphNode(dto, parentNode = null) {
     const isDir = Boolean(dto.is_dir !== undefined ? dto.is_dir : dto.isDir);
     const radius = dto.radius || calculateRadius(dto.size, isDir);
-    const color = dto.color || getNodeColor(dto.size, isDir);
+    const refParentSize = parentNode ? parentNode.size : (dto.parentSize || dto.size || 1);
+    const color = dto.color || getNodeColor(dto.size, isDir, refParentSize);
 
     let x = 0;
     let y = 0;
@@ -693,7 +799,7 @@
     } else {
       node.size = dto.size;
       node.radius = dto.radius || calculateRadius(dto.size, node.isDir);
-      node.color = dto.color || getNodeColor(dto.size, node.isDir);
+      node.color = dto.color || getNodeColor(dto.size, node.isDir, node.parentSize);
       node.fileCount = dto.file_count !== undefined ? dto.file_count : dto.fileCount;
       node.dirCount = dto.dir_count !== undefined ? dto.dir_count : dto.dirCount;
       if (dto.isOthersCluster) {
@@ -1558,13 +1664,25 @@
         ctx.stroke();
       }
 
-      // Base Circle Surface + Tinted Semantic Fill + Crisp Perimeter Stroke
+      // Base Circle Surface + Luminous Semantic Gradient Fill + Crisp Rim
       ctx.beginPath();
       ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-      ctx.fillStyle = t.nodeSurface;
-      ctx.fill();
 
-      ctx.fillStyle = node.color.fill;
+      if (node.isDir && node.color.fillEnd && node.color.fillEnd !== node.color.fill) {
+        const grad = ctx.createRadialGradient(
+          node.x - node.radius * 0.28,
+          node.y - node.radius * 0.28,
+          node.radius * 0.12,
+          node.x,
+          node.y,
+          node.radius
+        );
+        grad.addColorStop(0, node.color.fill);
+        grad.addColorStop(1, node.color.fillEnd);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = node.color.fill;
+      }
       ctx.fill();
 
       ctx.strokeStyle = node.color.stroke;
@@ -1579,64 +1697,58 @@
           ctx.beginPath();
           ctx.arc(node.x, node.y, node.radius + 2.8 / zoom, 0, Math.PI * 2);
           ctx.strokeStyle = node.color.stroke;
-          ctx.globalAlpha = 0.42;
+          ctx.globalAlpha = 0.55;
           ctx.setLineDash([2.5 / zoom, 2.5 / zoom]);
-          ctx.lineWidth = 1.0 / zoom;
+          ctx.lineWidth = 1.1 / zoom;
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.globalAlpha = 1;
         }
 
-        // Data-driven concentric share arc (replaces dated bulky folder icons)
-        if (!node.isOthersCluster && visibleR > 16) {
+        // Subtle inner share arc on rich filled bubble
+        if (!node.isOthersCluster && visibleR > 18) {
           const parentBytes = node.parentSize > 0 ? node.parentSize : (node.size || 1);
           const ratio = node.isRoot ? 1 : Math.min(1, Math.max(0.04, (node.size || 0) / parentBytes));
-          const innerR = Math.max(4, node.radius - 4.5 / zoom);
+          const innerR = Math.max(4, node.radius - 4.2 / zoom);
           const startA = -Math.PI / 2;
           const endA = startA + ratio * Math.PI * 2;
 
           ctx.beginPath();
-          ctx.arc(node.x, node.y, innerR, 0, Math.PI * 2);
-          ctx.strokeStyle = currentVariant === '5' ? 'rgba(17, 24, 39, 0.08)' : 'rgba(255, 255, 255, 0.08)';
-          ctx.lineWidth = 2.0 / zoom;
-          ctx.stroke();
-
-          ctx.beginPath();
           ctx.arc(node.x, node.y, innerR, startA, endA);
-          ctx.strokeStyle = node.color.stroke;
-          ctx.lineWidth = 2.2 / zoom;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 1.6 / zoom;
           ctx.lineCap = 'round';
           ctx.stroke();
           ctx.lineCap = 'butt';
         }
 
-        // Subtle compact status dot on upper-right edge (clean 2026 affordance)
+        // Compact status dot on upper-right edge
         if (hasChildren && visibleR > 12) {
-          const dotR = Math.max(2.5, Math.min(4.2, 3.4 / zoom));
+          const dotR = Math.max(2.5, Math.min(4.2, 3.3 / zoom));
           const dotX = node.x + node.radius * 0.707;
           const dotY = node.y - node.radius * 0.707;
           ctx.beginPath();
           ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
-          ctx.fillStyle = node.expanded ? node.color.stroke : t.nodeSurface;
+          ctx.fillStyle = node.expanded ? '#ffffff' : t.nodeSurface;
           ctx.fill();
           ctx.strokeStyle = node.color.stroke;
           ctx.lineWidth = 1.3 / zoom;
           ctx.stroke();
         }
 
-        // Crisp centered percentage or cluster indicator inside spacious nodes
-        if (visibleR > 24) {
+        // Crisp high-contrast centered percentage or cluster indicator inside bubble
+        if (visibleR > 22) {
           if (node.isOthersCluster) {
-            drawClusterGlyph(ctx, node.x, node.y, Math.max(10, Math.min(20, node.radius * 0.62)), node.color.stroke);
+            drawClusterGlyph(ctx, node.x, node.y, Math.max(10, Math.min(20, node.radius * 0.62)), '#ffffff');
           } else {
             const parentBytes = node.parentSize > 0 ? node.parentSize : (node.size || 1);
             const pct = node.isRoot ? 100 : Math.min(100, (node.size / parentBytes) * 100);
             const pctLabel = pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`;
             const innerFont = Math.max(8, Math.min(12, 10.5 / zoom));
-            ctx.font = `600 ${innerFont}px "JetBrains Mono", ui-monospace, monospace`;
+            ctx.font = `700 ${innerFont}px "JetBrains Mono", ui-monospace, monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = t.labelText;
+            ctx.fillStyle = node.color.text || '#ffffff';
             ctx.fillText(pctLabel, node.x, node.y);
           }
         }
@@ -1904,7 +2016,7 @@
         offset += itemLen;
 
         const isDir = Boolean(it.dto.is_dir !== undefined ? it.dto.is_dir : it.dto.isDir);
-        const color = getNodeColor(it.dto.size || 0, isDir);
+        const color = getNodeColor(it.dto.size || 0, isDir, nodeDto.size || totalSize);
 
         const cell = {
           node: it.dto,
@@ -2237,7 +2349,7 @@
         curAngle = secEnd;
 
         const isDir = Boolean(child.is_dir !== undefined ? child.is_dir : child.isDir);
-        const color = getNodeColor(child.size || 0, isDir);
+        const color = getNodeColor(child.size || 0, isDir, parentSize);
 
         const sector = {
           node: child,
@@ -2691,8 +2803,8 @@
     let y;
 
     if (currentVariant === '2') {
-      // Variant 2 has bottom-center dock and top-left breadcrumbs
-      y = 64;
+      // Variant 2 has floating top bar (58px) + breadcrumbs (68px) + bottom-center dock
+      y = 112;
     } else {
       const hudLegend = canvasPanel ? canvasPanel.querySelector('.canvas-hud-legend') : null;
       let bottomMargin = pad;
@@ -3527,6 +3639,7 @@
       // Build & Render Graph or Sunburst
       if (data.root) {
         sunburstCache.set(data.root.path, data.root);
+        renderDirRankList(data.root);
         if (currentViewMode === 'sunburst') {
           loadSunburstData(data.root.path);
         } else {
@@ -4259,10 +4372,42 @@
       }
     });
 
+    // Color Mode Toggle (Tiers vs Relative Heat)
+    const btnColorMode = document.getElementById('btn-color-mode');
+    if (btnColorMode) {
+      btnColorMode.addEventListener('click', () => {
+        setColorMode(colorMode === 'tiers' ? 'relative' : 'tiers');
+      });
+    }
+
+    // Ranked Directory Explorer Click (Variant 3)
+    const dirRankList = document.getElementById('dir-rank-list');
+    if (dirRankList) {
+      dirRankList.addEventListener('click', (e) => {
+        const item = e.target.closest('.dir-rank-item');
+        if (!item) return;
+        const p = item.getAttribute('data-rank-path');
+        const isDir = item.getAttribute('data-is-dir') === '1';
+        if (!p) return;
+        if (isDir) {
+          navigateToPath(p);
+        } else {
+          const n = findGraphNode(p);
+          if (n) {
+            focusOnNode(n);
+            openInspector(n);
+          }
+        }
+      });
+    }
+
     // Sidebar Toggle
     btnToggleSidebar.addEventListener('click', () => {
       ioSidebar.classList.toggle('collapsed');
       const isCollapsed = ioSidebar.classList.contains('collapsed');
+      if (currentVariant !== '2') {
+        userSidebarPreference = isCollapsed;
+      }
       sidebarToggleIcon.textContent = isCollapsed ? '⇤' : '⇥';
       setTimeout(handleResize, 310);
     });
