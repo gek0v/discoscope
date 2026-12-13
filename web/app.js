@@ -200,6 +200,7 @@
 
   let animFrameId = null;
   let scanPollerTimer = null;
+  let statsPollTimer = null;
   let isPanning = false;
   let startMouseX = 0;
   let startMouseY = 0;
@@ -214,10 +215,303 @@
   let wsReconnectTimer = null;
   let wsBackoffMs = 1000;
   let processesData = [];
+  const processSparkHistory = new Map(); // process key -> recent % I/O samples (for Variant 3)
   let telemetryGroupedMode = true; // true = grouped by executable (default), false = individual by PID
   let sortCol = 'percent';
   let sortAsc = false;
   let searchFilter = '';
+
+  // Live UI Design Variant State (1-5)
+  let currentVariant = '1';
+  const VARIANT_CANVAS_THEMES = {
+    '1': {
+      name: 'Obsidian Precision',
+      bg: '#09090b',
+      gridType: 'dots',
+      gridStep: 30,
+      gridColor: 'rgba(255, 255, 255, 0.08)',
+      gridDotRadius: 0.9,
+      linkStyle: 'bezier',
+      linkBase: 'rgba(255, 255, 255, 0.12)',
+      linkChild: 'rgba(56, 189, 248, 0.42)',
+      linkActive: '#38bdf8',
+      nodeSurface: '#121216',
+      nodeActiveGlow: '#fafafa',
+      nodeStyle: 'precision',
+      labelBg: 'rgba(17, 17, 20, 0.94)',
+      labelBorder: 'rgba(255, 255, 255, 0.12)',
+      labelText: '#fafafa',
+      labelSizeText: '#a1a1aa',
+      labelRadius: 5,
+      treemapGap: 1,
+      treemapRadius: 2,
+      treemapStroke: '#09090b',
+      treemapHoverStroke: '#fafafa',
+      treemapText: '#fafafa',
+      treemapSubText: '#a1a1aa',
+      sunburstBorder: '#09090b',
+      sunburstHoverStroke: '#fafafa',
+      sunburstGuide: 'rgba(255, 255, 255, 0.05)',
+      sunburstCoreBg: '#121216',
+      sunburstCoreStroke: 'rgba(255, 255, 255, 0.18)',
+      sunburstCoreText: '#fafafa',
+      sunburstCoreSub: '#a1a1aa',
+      sunburstCoreAccent: '#38bdf8',
+      sunburstLabelBg: 'rgba(17, 17, 20, 0.90)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.14)',
+      sunburstLabelText: '#fafafa',
+      palette: {
+        light:   { dirFill: 'rgba(16, 185, 129, 0.16)',  dirStroke: '#10b981', fileFill: 'rgba(16, 185, 129, 0.12)',  fileStroke: '#34d399', tmFill: '#122620', sunFill: '#153229' },
+        med:     { dirFill: 'rgba(59, 130, 246, 0.16)',  dirStroke: '#3b82f6', fileFill: 'rgba(59, 130, 246, 0.12)',  fileStroke: '#60a5fa', tmFill: '#142038', sunFill: '#182b4d' },
+        heavy:   { dirFill: 'rgba(245, 158, 11, 0.16)',  dirStroke: '#f59e0b', fileFill: 'rgba(245, 158, 11, 0.12)',  fileStroke: '#fbbf24', tmFill: '#291f10', sunFill: '#3b2c14' },
+        massive: { dirFill: 'rgba(244, 63, 94, 0.17)',   dirStroke: '#f43f5e', fileFill: 'rgba(244, 63, 94, 0.12)',   fileStroke: '#fb7185', tmFill: '#2b131b', sunFill: '#3f1724' },
+        cluster: { dirFill: 'rgba(161, 161, 170, 0.10)', dirStroke: '#71717a', fileFill: 'rgba(161, 161, 170, 0.10)', fileStroke: '#71717a', tmFill: '#1c1c21', sunFill: '#27272e' }
+      }
+    },
+    '2': {
+      name: 'Spatial Canvas',
+      bg: '#0b0c0f',
+      gridType: 'crosshair',
+      gridStep: 36,
+      gridColor: 'rgba(255, 255, 255, 0.08)',
+      gridDotRadius: 1.0,
+      linkStyle: 'bezier',
+      linkBase: 'rgba(255, 255, 255, 0.14)',
+      linkChild: 'rgba(59, 130, 246, 0.50)',
+      linkActive: '#3b82f6',
+      nodeSurface: '#14171d',
+      nodeActiveGlow: '#3b82f6',
+      nodeStyle: 'spatial',
+      labelBg: 'rgba(19, 21, 26, 0.94)',
+      labelBorder: 'rgba(255, 255, 255, 0.14)',
+      labelText: '#f3f4f6',
+      labelSizeText: '#9ca3af',
+      labelRadius: 999,
+      treemapGap: 3,
+      treemapRadius: 5,
+      treemapStroke: 'rgba(255, 255, 255, 0.08)',
+      treemapHoverStroke: '#3b82f6',
+      treemapText: '#f9fafb',
+      treemapSubText: '#9ca3af',
+      sunburstBorder: '#0b0c0f',
+      sunburstHoverStroke: '#ffffff',
+      sunburstGuide: 'rgba(255, 255, 255, 0.06)',
+      sunburstCoreBg: '#14171d',
+      sunburstCoreStroke: '#3b82f6',
+      sunburstCoreText: '#f9fafb',
+      sunburstCoreSub: '#9ca3af',
+      sunburstCoreAccent: '#60a5fa',
+      sunburstLabelBg: 'rgba(19, 21, 26, 0.90)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.14)',
+      sunburstLabelText: '#f3f4f6',
+      palette: {
+        light:   { dirFill: 'rgba(148, 163, 184, 0.10)', dirStroke: '#64748b', fileFill: 'rgba(148, 163, 184, 0.08)', fileStroke: '#94a3b8', tmFill: '#171b22', sunFill: '#1f2530' },
+        med:     { dirFill: 'rgba(59, 130, 246, 0.16)',  dirStroke: '#3b82f6', fileFill: 'rgba(59, 130, 246, 0.12)',  fileStroke: '#60a5fa', tmFill: '#16233b', sunFill: '#1b2e52' },
+        heavy:   { dirFill: 'rgba(96, 165, 250, 0.22)',  dirStroke: '#60a5fa', fileFill: 'rgba(96, 165, 250, 0.15)',  fileStroke: '#93c5fd', tmFill: '#1c2f52', sunFill: '#243d6b' },
+        massive: { dirFill: 'rgba(59, 130, 246, 0.30)',  dirStroke: '#93c5fd', fileFill: 'rgba(59, 130, 246, 0.20)',  fileStroke: '#bfdbfe', tmFill: '#213a6b', sunFill: '#294c8c' },
+        cluster: { dirFill: 'rgba(100, 116, 139, 0.12)', dirStroke: '#64748b', fileFill: 'rgba(100, 116, 139, 0.10)', fileStroke: '#64748b', tmFill: '#191c22', sunFill: '#222730' }
+      }
+    },
+    '3': {
+      name: 'Engineering Instrument',
+      bg: '#0a0d12',
+      gridType: 'lines',
+      gridStep: 44,
+      gridColor: 'rgba(51, 65, 85, 0.22)',
+      gridDotRadius: 1.0,
+      linkStyle: 'taut',
+      linkBase: '#2a3546',
+      linkChild: 'rgba(34, 211, 238, 0.45)',
+      linkActive: '#22d3ee',
+      nodeSurface: '#0f131a',
+      nodeActiveGlow: '#22d3ee',
+      nodeStyle: 'instrument',
+      labelBg: 'rgba(15, 19, 26, 0.96)',
+      labelBorder: '#2a3546',
+      labelText: '#e6edf3',
+      labelSizeText: '#22d3ee',
+      labelRadius: 2,
+      treemapGap: 1,
+      treemapRadius: 0,
+      treemapStroke: '#0a0d12',
+      treemapHoverStroke: '#22d3ee',
+      treemapText: '#e6edf3',
+      treemapSubText: '#94a3b8',
+      sunburstBorder: '#0a0d12',
+      sunburstHoverStroke: '#22d3ee',
+      sunburstGuide: 'rgba(34, 211, 238, 0.10)',
+      sunburstCoreBg: '#0f131a',
+      sunburstCoreStroke: '#22d3ee',
+      sunburstCoreText: '#e6edf3',
+      sunburstCoreSub: '#94a3b8',
+      sunburstCoreAccent: '#22d3ee',
+      sunburstLabelBg: 'rgba(15, 19, 26, 0.94)',
+      sunburstLabelBorder: '#334155',
+      sunburstLabelText: '#e6edf3',
+      palette: {
+        light:   { dirFill: 'rgba(16, 185, 129, 0.16)', dirStroke: '#10b981', fileFill: 'rgba(16, 185, 129, 0.10)', fileStroke: '#34d399', tmFill: '#0e241f', sunFill: '#12332c' },
+        med:     { dirFill: 'rgba(34, 211, 238, 0.15)', dirStroke: '#22d3ee', fileFill: 'rgba(34, 211, 238, 0.10)', fileStroke: '#67e8f9', tmFill: '#102430', sunFill: '#153445' },
+        heavy:   { dirFill: 'rgba(245, 158, 11, 0.17)', dirStroke: '#f59e0b', fileFill: 'rgba(245, 158, 11, 0.11)', fileStroke: '#fbbf24', tmFill: '#291e0d', sunFill: '#3b2b10' },
+        massive: { dirFill: 'rgba(244, 63, 94, 0.18)',  dirStroke: '#f43f5e', fileFill: 'rgba(244, 63, 94, 0.12)',  fileStroke: '#fb7185', tmFill: '#2c121b', sunFill: '#401826' },
+        cluster: { dirFill: 'rgba(100, 116, 139, 0.14)', dirStroke: '#64748b', fileFill: 'rgba(100, 116, 139, 0.10)', fileStroke: '#64748b', tmFill: '#161c26', sunFill: '#1f2836' }
+      }
+    },
+    '4': {
+      name: 'Frosted Glass Studio',
+      bg: '#080c17',
+      gridType: 'dots',
+      gridStep: 32,
+      gridColor: 'rgba(148, 163, 184, 0.15)',
+      gridDotRadius: 1.0,
+      linkStyle: 'bezier',
+      linkBase: 'rgba(148, 163, 184, 0.22)',
+      linkChild: 'rgba(125, 211, 252, 0.48)',
+      linkActive: '#7dd3fc',
+      nodeSurface: 'rgba(24, 31, 52, 0.72)',
+      nodeActiveGlow: '#7dd3fc',
+      nodeStyle: 'frosted',
+      labelBg: 'rgba(22, 28, 48, 0.88)',
+      labelBorder: 'rgba(255, 255, 255, 0.16)',
+      labelText: '#f8fafc',
+      labelSizeText: '#cbd5e1',
+      labelRadius: 999,
+      treemapGap: 4,
+      treemapRadius: 7,
+      treemapStroke: 'rgba(255, 255, 255, 0.14)',
+      treemapHoverStroke: '#ffffff',
+      treemapText: '#f8fafc',
+      treemapSubText: '#cbd5e1',
+      sunburstBorder: 'rgba(8, 12, 23, 0.65)',
+      sunburstHoverStroke: '#ffffff',
+      sunburstGuide: 'rgba(255, 255, 255, 0.08)',
+      sunburstCoreBg: 'rgba(24, 31, 52, 0.84)',
+      sunburstCoreStroke: 'rgba(255, 255, 255, 0.25)',
+      sunburstCoreText: '#f8fafc',
+      sunburstCoreSub: '#cbd5e1',
+      sunburstCoreAccent: '#7dd3fc',
+      sunburstLabelBg: 'rgba(22, 28, 48, 0.86)',
+      sunburstLabelBorder: 'rgba(255, 255, 255, 0.18)',
+      sunburstLabelText: '#f8fafc',
+      palette: {
+        light:   { dirFill: 'rgba(110, 231, 183, 0.18)', dirStroke: '#6ee7b7', fileFill: 'rgba(110, 231, 183, 0.12)', fileStroke: '#a7f3d0', tmFill: 'rgba(16, 185, 129, 0.28)', sunFill: 'rgba(110, 231, 183, 0.56)' },
+        med:     { dirFill: 'rgba(125, 211, 252, 0.18)', dirStroke: '#7dd3fc', fileFill: 'rgba(125, 211, 252, 0.12)', fileStroke: '#bae6fd', tmFill: 'rgba(59, 130, 246, 0.30)', sunFill: 'rgba(125, 211, 252, 0.56)' },
+        heavy:   { dirFill: 'rgba(252, 211, 77, 0.19)',  dirStroke: '#fcd34d', fileFill: 'rgba(252, 211, 77, 0.13)',  fileStroke: '#fde68a', tmFill: 'rgba(245, 158, 11, 0.30)', sunFill: 'rgba(252, 211, 77, 0.58)' },
+        massive: { dirFill: 'rgba(253, 164, 175, 0.22)', dirStroke: '#fda4af', fileFill: 'rgba(253, 164, 175, 0.14)', fileStroke: '#fecdd3', tmFill: 'rgba(244, 63, 94, 0.32)',  sunFill: 'rgba(253, 164, 175, 0.62)' },
+        cluster: { dirFill: 'rgba(148, 163, 184, 0.14)', dirStroke: '#94a3b8', fileFill: 'rgba(148, 163, 184, 0.10)', fileStroke: '#cbd5e1', tmFill: 'rgba(100, 116, 139, 0.25)', sunFill: 'rgba(148, 163, 184, 0.42)' }
+      }
+    },
+    '5': {
+      name: 'Swiss Technical Light',
+      bg: '#f2f4f7',
+      gridType: 'dots',
+      gridStep: 28,
+      gridColor: 'rgba(100, 116, 139, 0.24)',
+      gridDotRadius: 0.9,
+      linkStyle: 'bezier',
+      linkBase: '#cbd5e1',
+      linkChild: 'rgba(29, 78, 216, 0.45)',
+      linkActive: '#ff4f00',
+      nodeSurface: '#ffffff',
+      nodeActiveGlow: '#ff4f00',
+      nodeStyle: 'swiss',
+      labelBg: 'rgba(255, 255, 255, 0.96)',
+      labelBorder: '#d1d5db',
+      labelText: '#111827',
+      labelSizeText: '#4b5563',
+      labelRadius: 4,
+      treemapGap: 2,
+      treemapRadius: 3,
+      treemapStroke: '#ffffff',
+      treemapHoverStroke: '#ff4f00',
+      treemapText: '#111827',
+      treemapSubText: '#374151',
+      sunburstBorder: '#ffffff',
+      sunburstHoverStroke: '#111827',
+      sunburstGuide: 'rgba(17, 24, 39, 0.08)',
+      sunburstCoreBg: '#ffffff',
+      sunburstCoreStroke: '#111827',
+      sunburstCoreText: '#111827',
+      sunburstCoreSub: '#4b5563',
+      sunburstCoreAccent: '#ff4f00',
+      sunburstLabelBg: 'rgba(255, 255, 255, 0.94)',
+      sunburstLabelBorder: '#cbd5e1',
+      sunburstLabelText: '#111827',
+      palette: {
+        light:   { dirFill: '#ecfdf5', dirStroke: '#059669', fileFill: '#f0fdf4', fileStroke: '#10b981', tmFill: '#d1fae5', sunFill: '#34d399' },
+        med:     { dirFill: '#eff6ff', dirStroke: '#1d4ed8', fileFill: '#eff6ff', fileStroke: '#3b82f6', tmFill: '#dbeafe', sunFill: '#60a5fa' },
+        heavy:   { dirFill: '#fffbeb', dirStroke: '#d97706', fileFill: '#fefce8', fileStroke: '#f59e0b', tmFill: '#fef3c7', sunFill: '#fbbf24' },
+        massive: { dirFill: '#fff1f2', dirStroke: '#ff4f00', fileFill: '#fef2f2', fileStroke: '#dc2626', tmFill: '#ffe4e6', sunFill: '#f87171' },
+        cluster: { dirFill: '#f3f4f6', dirStroke: '#6b7280', fileFill: '#f9fafb', fileStroke: '#9ca3af', tmFill: '#e5e7eb', sunFill: '#cbd5e1' }
+      }
+    }
+  };
+
+  function getActiveTheme() {
+    return VARIANT_CANVAS_THEMES[currentVariant] || VARIANT_CANVAS_THEMES['1'];
+  }
+
+  function applyVariant(variantId, persist = true) {
+    const v = /^[1-5]$/.test(String(variantId)) ? String(variantId) : '1';
+    currentVariant = v;
+    document.body.setAttribute('data-variant', v);
+
+    document.querySelectorAll('.variant-pill[data-set-variant]').forEach(btn => {
+      const isMatch = btn.getAttribute('data-set-variant') === v;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    });
+
+    if (persist) {
+      try {
+        localStorage.setItem('discoscope-variant', v);
+      } catch (_) {}
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('variant', v);
+        window.history.replaceState(null, '', url.toString());
+      } catch (_) {}
+    }
+
+    // Recolor live graph nodes, treemap cells, and sunburst sectors
+    nodes.forEach(n => {
+      n.color = n.isOthersCluster ? getClusterColor() : getNodeColor(n.size, n.isDir);
+    });
+    if (currentViewMode === 'treemap') {
+      buildTreemapLayout();
+    } else if (currentViewMode === 'sunburst') {
+      buildSunburstSectors();
+    }
+    requestAnimationFrame(() => {
+      handleResize();
+      if (contextInspector && !contextInspector.classList.contains('hidden') && !inspectorUserPos) {
+        const rect = contextInspector.getBoundingClientRect();
+        const pos = getDefaultInspectorPos(rect.width, rect.height);
+        contextInspector.style.left = `${pos.x}px`;
+        contextInspector.style.top = `${pos.y}px`;
+      }
+    });
+  }
+
+  function initVariantSwitcher() {
+    let initial = '1';
+    try {
+      const qp = new URLSearchParams(window.location.search).get('variant');
+      if (qp && /^[1-5]$/.test(qp)) {
+        initial = qp;
+      } else {
+        const saved = localStorage.getItem('discoscope-variant');
+        if (saved && /^[1-5]$/.test(saved)) initial = saved;
+      }
+    } catch (_) {}
+
+    document.querySelectorAll('.variant-pill[data-set-variant]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyVariant(btn.getAttribute('data-set-variant'), true);
+      });
+    });
+
+    applyVariant(initial, false);
+  }
 
   function updateLinksSpacing() {
     for (const link of links) {
@@ -278,24 +572,39 @@
     return null;
   }
 
-  // Adaptive Semantic Color Palette (DESIGN.md §2.2: <500MB, 500MB-5GB, 5GB-20GB, >20GB)
-  function getNodeColor(size, isDir) {
-    if (!isDir) {
-      if (size < 500 * MB) return { fill: 'rgba(16, 185, 129, 0.25)', stroke: '#10b981', tag: 'light' };
-      if (size < 5 * GB) return { fill: 'rgba(59, 130, 246, 0.25)', stroke: '#3b82f6', tag: 'med' };
-      if (size < 20 * GB) return { fill: 'rgba(245, 158, 11, 0.25)', stroke: '#f59e0b', tag: 'heavy' };
-      return { fill: 'rgba(244, 63, 94, 0.25)', stroke: '#f43f5e', tag: 'massive' };
-    }
+  // Adaptive Semantic Color Palette (Variant-calibrated)
+  function getSeverityTag(size) {
+    if (size < 500 * MB) return 'light';
+    if (size < 5 * GB) return 'med';
+    if (size < 20 * GB) return 'heavy';
+    return 'massive';
+  }
 
-    if (size < 500 * MB) {
-      return { fill: '#10b981', stroke: '#34d399', aura: 'rgba(16, 185, 129, 0.15)', tag: 'light' };
-    } else if (size < 5 * GB) {
-      return { fill: '#3b82f6', stroke: '#38bdf8', aura: 'rgba(59, 130, 246, 0.20)', tag: 'med' };
-    } else if (size < 20 * GB) {
-      return { fill: '#f59e0b', stroke: '#fbbf24', aura: 'rgba(245, 158, 11, 0.20)', tag: 'heavy' };
-    } else {
-      return { fill: '#f43f5e', stroke: '#ef4444', aura: 'rgba(244, 63, 94, 0.25)', tag: 'massive' };
-    }
+  function getClusterColor() {
+    const t = getActiveTheme();
+    const p = t.palette.cluster;
+    return {
+      fill: p.dirFill,
+      stroke: p.dirStroke,
+      tmFill: p.tmFill,
+      sunFill: p.sunFill,
+      aura: 'rgba(148, 163, 184, 0.18)',
+      tag: 'cluster'
+    };
+  }
+
+  function getNodeColor(size, isDir) {
+    const t = getActiveTheme();
+    const tag = getSeverityTag(size);
+    const p = t.palette[tag];
+    return {
+      fill: isDir ? p.dirFill : p.fileFill,
+      stroke: isDir ? p.dirStroke : p.fileStroke,
+      tmFill: p.tmFill,
+      sunFill: p.sunFill,
+      aura: 'rgba(56, 189, 248, 0.16)',
+      tag
+    };
   }
 
   // Adaptive Node Radius Scaling
@@ -590,7 +899,7 @@
 
     const clusterDto = {
       path: `${parentPath}__others__`,
-      name: `Otros (${remainingItems.length} carpetas/archivos)`,
+      name: `Others (${remainingItems.length} items)`,
       size: sumRemainingSize,
       file_count: sumRemainingFiles,
       dir_count: sumRemainingDirs,
@@ -599,13 +908,13 @@
       clusterItems: remainingItems,
       parentPath: parentPath,
       radius: calculateRadius(sumRemainingSize, true),
-      color: { fill: 'rgba(100, 116, 139, 0.35)', stroke: '#94a3b8', aura: 'rgba(148, 163, 184, 0.2)', tag: 'cluster' }
+      color: getClusterColor()
     };
 
     return [...topItems, clusterDto];
   }
 
-  // Expands the 'Otros' cluster in-place without remote API calls
+  // Expands the 'Others' cluster in-place without remote API calls
   function expandOthersCluster(node) {
     if (!node || !node.clusterItems || node.clusterItems.length === 0) return;
 
@@ -623,7 +932,7 @@
       const restDirs = rest.reduce((acc, c) => acc + (c.dir_count || c.dirCount || 0), 0);
       nextCluster = {
         path: `${node.path}_sub_`,
-        name: `Otros (${rest.length} más)`,
+        name: `Others (${rest.length} more)`,
         size: restSize,
         file_count: restFiles,
         dir_count: restDirs,
@@ -632,7 +941,7 @@
         clusterItems: rest,
         parentPath: node.path,
         radius: calculateRadius(restSize, true),
-        color: { fill: 'rgba(100, 116, 139, 0.35)', stroke: '#94a3b8', aura: 'rgba(148, 163, 184, 0.2)', tag: 'cluster' }
+        color: getClusterColor()
       };
     }
 
@@ -718,7 +1027,7 @@
     // Check if we need to fetch children from server
     let childrenList = node.rawChildren;
     if (!node.loaded || !childrenList || childrenList.length === 0) {
-      showCanvasLoading(`Cargando contenido de ${node.name}...`);
+      showCanvasLoading(`Loading ${node.name}...`);
       try {
         const params = new URLSearchParams({ path: node.path, depth: '1' });
         const res = await fetch(`/api/node?${params.toString()}`);
@@ -801,18 +1110,18 @@
     if (currentViewMode === 'treemap') {
       const count = treemapCells ? treemapCells.length : 0;
       nodeCountEl.textContent = count;
-      if (nodeLabelEl) nodeLabelEl.textContent = 'celdas visibles';
+      if (nodeLabelEl) nodeLabelEl.textContent = 'visible cells';
     } else if (currentViewMode === 'sunburst') {
       const count = sunburstSectors ? sunburstSectors.length : 0;
       nodeCountEl.textContent = count;
-      if (nodeLabelEl) nodeLabelEl.textContent = 'sectores visibles';
+      if (nodeLabelEl) nodeLabelEl.textContent = 'visible sectors';
     } else {
       let count = 0;
       nodes.forEach(n => {
         if (!isNodeFiltered(n)) count++;
       });
       nodeCountEl.textContent = count;
-      if (nodeLabelEl) nodeLabelEl.textContent = 'nodos visibles';
+      if (nodeLabelEl) nodeLabelEl.textContent = 'visible nodes';
     }
   }
   function isNodeFiltered(node) {
@@ -981,10 +1290,24 @@
   // Canvas Rendering Loop
   // ==========================================================================
   function render() {
+    const t = getActiveTheme();
     ctx.save();
-    // Clear canvas to Obsidian Dark Foundation (#080b10)
-    ctx.fillStyle = '#080b10';
+    ctx.fillStyle = t.bg;
     ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+    if (currentVariant === '4') {
+      const g1 = ctx.createRadialGradient(viewWidth * 0.22, viewHeight * 0.2, 20, viewWidth * 0.22, viewHeight * 0.2, Math.max(viewWidth, viewHeight) * 0.65);
+      g1.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
+      g1.addColorStop(1, 'rgba(8, 12, 23, 0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+      const g2 = ctx.createRadialGradient(viewWidth * 0.8, viewHeight * 0.82, 20, viewWidth * 0.8, viewHeight * 0.82, Math.max(viewWidth, viewHeight) * 0.55);
+      g2.addColorStop(0, 'rgba(167, 139, 250, 0.08)');
+      g2.addColorStop(1, 'rgba(8, 12, 23, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, viewWidth, viewHeight);
+    }
 
     if (currentViewMode === 'treemap') {
       drawTreemap();
@@ -997,13 +1320,8 @@
       ctx.translate(panX, panY);
       ctx.scale(zoom, zoom);
 
-      // 1. Technical Micro-Dot Grid (DESIGN.md §5 Vista 1, 28px spacing)
       drawGrid();
-
-      // 2. Render Curved Bézier Links
       drawLinks();
-
-      // 3. Render Nodes
       drawNodes();
     }
 
@@ -1013,18 +1331,51 @@
   }
 
   function drawGrid() {
+    const t = getActiveTheme();
     const min = screenToWorld(0, 0);
     const max = screenToWorld(viewWidth, viewHeight);
 
-    const step = 28;
+    const step = t.gridStep || 30;
     const startX = Math.floor(min.x / step) * step;
     const endX = Math.ceil(max.x / step) * step;
     const startY = Math.floor(min.y / step) * step;
     const endY = Math.ceil(max.y / step) * step;
 
-    ctx.fillStyle = 'rgba(51, 65, 85, 0.45)';
-    const dotRadius = Math.max(0.75, 0.95 / zoom);
+    if (t.gridType === 'lines') {
+      ctx.strokeStyle = t.gridColor;
+      ctx.lineWidth = Math.max(0.6, 0.8 / zoom);
+      ctx.beginPath();
+      for (let x = startX; x <= endX; x += step) {
+        ctx.moveTo(x, startY);
+        ctx.lineTo(x, endY);
+      }
+      for (let y = startY; y <= endY; y += step) {
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+      }
+      ctx.stroke();
+      return;
+    }
 
+    if (t.gridType === 'crosshair') {
+      ctx.strokeStyle = t.gridColor;
+      ctx.lineWidth = Math.max(0.7, 0.9 / zoom);
+      const arm = Math.max(1.5, 2.2 / zoom);
+      ctx.beginPath();
+      for (let x = startX; x <= endX; x += step) {
+        for (let y = startY; y <= endY; y += step) {
+          ctx.moveTo(x - arm, y);
+          ctx.lineTo(x + arm, y);
+          ctx.moveTo(x, y - arm);
+          ctx.lineTo(x, y + arm);
+        }
+      }
+      ctx.stroke();
+      return;
+    }
+
+    ctx.fillStyle = t.gridColor;
+    const dotRadius = Math.max(0.7, (t.gridDotRadius || 0.9) / zoom);
     for (let x = startX; x <= endX; x += step) {
       for (let y = startY; y <= endY; y += step) {
         ctx.beginPath();
@@ -1035,6 +1386,7 @@
   }
 
   function drawLinks() {
+    const tCfg = getActiveTheme();
     for (const link of links) {
       const s = link.source;
       const t = link.target;
@@ -1044,37 +1396,31 @@
       const isParentLink = (hoveredNode && t === hoveredNode);
       const isChildLink = (hoveredNode && s === hoveredNode);
 
-      // Curved Bézier Links (DESIGN.md §5 Vista 1)
-      const mx = (s.x + t.x) / 2;
-      const my = (s.y + t.y) / 2;
-      const dx = t.x - s.x;
-      const dy = t.y - s.y;
-      const cx = mx - dy * 0.08;
-      const cy = my + dx * 0.08;
-
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
-      ctx.quadraticCurveTo(cx, cy, t.x, t.y);
+      if (tCfg.linkStyle === 'taut') {
+        ctx.lineTo(t.x, t.y);
+      } else {
+        const mx = (s.x + t.x) / 2;
+        const my = (s.y + t.y) / 2;
+        const dx = t.x - s.x;
+        const dy = t.y - s.y;
+        const cx = mx - dy * 0.08;
+        const cy = my + dx * 0.08;
+        ctx.quadraticCurveTo(cx, cy, t.x, t.y);
+      }
 
       if (isParentLink) {
-        // Enlace ascendente hacia el padre: halo celeste luminoso
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = tCfg.linkActive;
         ctx.lineWidth = 2.0 / zoom;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 6;
-        ctx.stroke();
-        ctx.shadowBlur = 0;
       } else if (isChildLink) {
-        // Enlaces hacia los hijos: brillo sutil
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.strokeStyle = tCfg.linkChild;
         ctx.lineWidth = 1.4 / zoom;
-        ctx.stroke();
       } else {
-        // Enlace base técnico (#334155)
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.1 / zoom;
-        ctx.stroke();
+        ctx.strokeStyle = tCfg.linkBase;
+        ctx.lineWidth = 1.05 / zoom;
       }
+      ctx.stroke();
     }
   }
 
@@ -1172,14 +1518,13 @@
   }
 
   function drawNodes() {
+    const t = getActiveTheme();
     const min = screenToWorld(0, 0);
     const max = screenToWorld(viewWidth, viewHeight);
 
-    // Draw nodes sorted by size so smaller nodes render on top of huge ones
     const renderList = [];
     nodes.forEach(n => {
       if (isNodeFiltered(n)) return;
-      // Frustum Culling
       if (
         n.x + n.radius < min.x ||
         n.x - n.radius > max.x ||
@@ -1202,89 +1547,101 @@
     for (const node of renderList) {
       const isHovered = (node === hoveredNode);
       const isNavActive = (node.path === activeNavPath);
+      const visibleR = node.radius * zoom;
 
-      // Outer Glow / Aura for hovered or highlighted nodes
+      // Focus / Hover Halo Ring (Crisp hairline ring without dated neon bloom)
       if (isHovered || isNavActive) {
         ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius + 6, 0, Math.PI * 2);
-        ctx.strokeStyle = '#00e5ff';
-        ctx.lineWidth = 2.5 / zoom;
-        ctx.shadowColor = '#00e5ff';
-        ctx.shadowBlur = 14;
+        ctx.arc(node.x, node.y, node.radius + 4.5 / zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = t.nodeActiveGlow;
+        ctx.lineWidth = 2.0 / zoom;
         ctx.stroke();
-        ctx.shadowBlur = 0;
       }
 
-      // Base Circle Fill & Stroke
+      // Base Circle Surface + Tinted Semantic Fill + Crisp Perimeter Stroke
       ctx.beginPath();
       ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+      ctx.fillStyle = t.nodeSurface;
+      ctx.fill();
+
+      ctx.fillStyle = node.color.fill;
+      ctx.fill();
+
+      ctx.strokeStyle = node.color.stroke;
+      ctx.lineWidth = (node.isRoot ? 2.6 : (node.isDir ? 1.8 : 1.4)) / zoom;
+      ctx.stroke();
 
       if (node.isDir) {
-        // Directory Fill
-        ctx.fillStyle = node.color.fill;
-        ctx.fill();
-        ctx.strokeStyle = node.color.stroke;
-        ctx.lineWidth = (node.isRoot ? 3.5 : 2.0) / zoom;
-        ctx.stroke();
-
-        // Expandable / Collapsible Indicator Halo or Badge
         const hasChildren = node.dirCount > 0 || (node.rawChildren && node.rawChildren.length > 0) || !node.loaded;
-        if (hasChildren) {
+
+        // Subtle dashed outer ring when directory has unexpanded children
+        if (hasChildren && !node.expanded) {
           ctx.beginPath();
-          ctx.arc(node.x, node.y, node.radius + 3.5, 0, Math.PI * 2);
-          ctx.strokeStyle = node.expanded ? 'rgba(0, 229, 255, 0.7)' : 'rgba(255, 255, 255, 0.5)';
-          if (!node.expanded) {
-            ctx.setLineDash([3 / zoom, 3 / zoom]);
-          }
-          ctx.lineWidth = 1.4 / zoom;
+          ctx.arc(node.x, node.y, node.radius + 2.8 / zoom, 0, Math.PI * 2);
+          ctx.strokeStyle = node.color.stroke;
+          ctx.globalAlpha = 0.42;
+          ctx.setLineDash([2.5 / zoom, 2.5 / zoom]);
+          ctx.lineWidth = 1.0 / zoom;
           ctx.stroke();
           ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        }
 
-          // Small + or − indicator badge in upper right corner of node
-          const badgeR = Math.max(5, 7 / zoom);
-          const badgeX = node.x + node.radius * 0.707;
-          const badgeY = node.y - node.radius * 0.707;
+        // Data-driven concentric share arc (replaces dated bulky folder icons)
+        if (!node.isOthersCluster && visibleR > 16) {
+          const parentBytes = node.parentSize > 0 ? node.parentSize : (node.size || 1);
+          const ratio = node.isRoot ? 1 : Math.min(1, Math.max(0.04, (node.size || 0) / parentBytes));
+          const innerR = Math.max(4, node.radius - 4.5 / zoom);
+          const startA = -Math.PI / 2;
+          const endA = startA + ratio * Math.PI * 2;
+
           ctx.beginPath();
-          ctx.arc(badgeX, badgeY, badgeR, 0, Math.PI * 2);
-          ctx.fillStyle = node.expanded ? '#00e5ff' : '#238636';
-          ctx.fill();
-          ctx.strokeStyle = '#0d1117';
-          ctx.lineWidth = 1.2 / zoom;
+          ctx.arc(node.x, node.y, innerR, 0, Math.PI * 2);
+          ctx.strokeStyle = currentVariant === '5' ? 'rgba(17, 24, 39, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 2.0 / zoom;
           ctx.stroke();
 
-          // Text sign (+ or −)
-          ctx.font = `bold ${Math.floor(badgeR * 1.3)}px sans-serif`;
-          ctx.fillStyle = '#0d1117';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(node.expanded ? '−' : '+', badgeX, badgeY + 0.5);
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, innerR, startA, endA);
+          ctx.strokeStyle = node.color.stroke;
+          ctx.lineWidth = 2.2 / zoom;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.lineCap = 'butt';
         }
-      } else {
-        // Individual File Node
-        ctx.fillStyle = node.color.fill;
-        ctx.fill();
-        ctx.strokeStyle = node.color.stroke;
-        ctx.lineWidth = 1.6 / zoom;
-        ctx.stroke();
-      }
 
-      // Node Icon / Badge inside circle when zoomed in enough
-      const visibleR = node.radius * zoom;
-      if (visibleR > 22) {
-        const glyphSize = Math.max(10, Math.min(22, node.radius * 0.7));
-        const glyphY = node.y - (visibleR > 32 ? 2 : 0);
-        if (node.isOthersCluster) {
-          drawClusterGlyph(ctx, node.x, glyphY, glyphSize, '#94a3b8');
-        } else if (node.isDir) {
-          drawFolderGlyph(ctx, node.x, glyphY, glyphSize, isNavActive ? '#ffffff' : '#e2e8f0', 'rgba(255, 255, 255, 0.08)');
-        } else {
-          drawDocumentGlyph(ctx, node.x, glyphY, glyphSize, '#94a3b8', 'rgba(148, 163, 184, 0.12)');
+        // Subtle compact status dot on upper-right edge (clean 2026 affordance)
+        if (hasChildren && visibleR > 12) {
+          const dotR = Math.max(2.5, Math.min(4.2, 3.4 / zoom));
+          const dotX = node.x + node.radius * 0.707;
+          const dotY = node.y - node.radius * 0.707;
+          ctx.beginPath();
+          ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = node.expanded ? node.color.stroke : t.nodeSurface;
+          ctx.fill();
+          ctx.strokeStyle = node.color.stroke;
+          ctx.lineWidth = 1.3 / zoom;
+          ctx.stroke();
+        }
+
+        // Crisp centered percentage or cluster indicator inside spacious nodes
+        if (visibleR > 24) {
+          if (node.isOthersCluster) {
+            drawClusterGlyph(ctx, node.x, node.y, Math.max(10, Math.min(20, node.radius * 0.62)), node.color.stroke);
+          } else {
+            const parentBytes = node.parentSize > 0 ? node.parentSize : (node.size || 1);
+            const pct = node.isRoot ? 100 : Math.min(100, (node.size / parentBytes) * 100);
+            const pctLabel = pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`;
+            const innerFont = Math.max(8, Math.min(12, 10.5 / zoom));
+            ctx.font = `600 ${innerFont}px "JetBrains Mono", ui-monospace, monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = t.labelText;
+            ctx.fillText(pctLabel, node.x, node.y);
+          }
         }
       }
-
-      // Text Labels
-      // Mostrar siempre la etiqueta en hover y en el nodo activo/raíz.
-      // En el resto, mostrarla cuando el radio visible supere el umbral legible para evitar empastamiento visual cuando se aleja el zoom.
+      // Labels
       const shouldDrawLabel = isHovered || isNavActive || node.isRoot || (visibleR > 13);
       if (shouldDrawLabel) {
         drawNodeLabel(node, visibleR);
@@ -1293,62 +1650,63 @@
   }
 
   function drawNodeLabel(node, visibleR) {
+    const t = getActiveTheme();
     let label = node.name;
-    if (label.length > 20) {
-      label = label.slice(0, 18) + '…';
+    if (label.length > 22) {
+      label = label.slice(0, 20) + '…';
     }
 
-    const fontSize = Math.max(9, Math.min(13, 11 / zoom));
-    ctx.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const fontSize = Math.max(9, Math.min(12.5, 11 / zoom));
+    const uiFont = `${fontSize}px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.font = uiFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
     const textWidth = ctx.measureText(label).width;
     const labelY = node.y + node.radius + 5;
 
-    const showSize = visibleR > 26;
+    const showSize = visibleR > 24;
     const sizeStr = showSize ? formatBytes(node.size) : '';
-    const sizeFontSize = Math.max(8, fontSize - 2);
+    const sizeFontSize = Math.max(8, fontSize - 1.5);
+    const monoFont = `500 ${sizeFontSize}px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace`;
 
     let totalWidth = textWidth;
     if (showSize) {
-      ctx.font = `${sizeFontSize}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.font = monoFont;
       const sizeWidth = ctx.measureText(sizeStr).width;
       totalWidth = Math.max(textWidth, sizeWidth);
     }
 
-    const padX = 6;
+    const padX = 7;
     const padY = 3;
-    const pillH = showSize ? (fontSize + sizeFontSize + 7 + padY * 2) : (fontSize + padY * 2);
+    const pillH = showSize ? (fontSize + sizeFontSize + 6 + padY * 2) : (fontSize + padY * 2);
     const pillW = totalWidth + padX * 2;
     const pillX = node.x - pillW / 2;
     const pillY = labelY - padY;
+    const r = Math.min(t.labelRadius || 4, pillH / 2);
 
-    // Pastilla de fondo con contraste nítido: rgba(13, 17, 23, 0.92) y borde fino: rgba(56, 66, 82, 0.85)
     ctx.beginPath();
     if (ctx.roundRect) {
-      ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+      ctx.roundRect(pillX, pillY, pillW, pillH, r);
     } else {
       ctx.rect(pillX, pillY, pillW, pillH);
     }
-    ctx.fillStyle = 'rgba(13, 17, 23, 0.92)';
+    ctx.fillStyle = t.labelBg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 66, 82, 0.85)';
+    ctx.strokeStyle = t.labelBorder;
     ctx.lineWidth = 1 / zoom;
     ctx.stroke();
 
-    // Texto del nombre
-    ctx.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = uiFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#f0f6fc';
+    ctx.fillStyle = t.labelText;
     ctx.fillText(label, node.x, labelY);
 
-    // Texto de tamaño debajo si es suficientemente visible
     if (showSize) {
-      ctx.font = `${sizeFontSize}px ui-monospace, SFMono-Regular, monospace`;
-      ctx.fillStyle = '#8b949e';
-      ctx.fillText(sizeStr, node.x, labelY + fontSize + 4);
+      ctx.font = monoFont;
+      ctx.fillStyle = t.labelSizeText;
+      ctx.fillText(sizeStr, node.x, labelY + fontSize + 3);
     }
   }
 
@@ -1384,11 +1742,11 @@
 
     if (node.isOthersCluster) {
       if (ttTypePill) {
-        ttTypePill.textContent = 'GRUPO';
+        ttTypePill.textContent = 'GROUP';
         ttTypePill.className = 'tt-type-pill mono type-cluster';
       }
       ttName.textContent = node.name;
-      ttPath.textContent = `Grupo de elementos secundarios de ${node.parentPath || 'directorio'}`;
+      ttPath.textContent = `Clustered items inside ${node.parentPath || 'directory'}`;
       ttSize.textContent = formatBytes(node.size);
       ttPercent.textContent = (node.parentSize && node.parentSize > 0)
         ? `${Math.min(100, (node.size / node.parentSize) * 100).toFixed(1)}%`
@@ -1398,8 +1756,8 @@
       ttFiles.textContent = formatNumber(node.fileCount);
       ttDirs.textContent = formatNumber(node.dirCount);
       ttHint.textContent = node.expanded
-        ? 'Clic para colapsar este grupo.'
-        : 'Clic para desplegar elementos adicionales.';
+        ? 'Click to collapse this group'
+        : 'Click to expand clustered items';
     } else {
       if (ttTypePill) {
         ttTypePill.textContent = node.isDir ? 'DIR' : 'FILE';
@@ -1422,12 +1780,12 @@
         ttFiles.textContent = formatNumber(node.fileCount);
         ttDirs.textContent = formatNumber(node.dirCount);
         ttHint.textContent = node.expanded
-          ? 'Clic para colapsar esta carpeta y sus hijos.'
-          : 'Clic para expandir esta carpeta progresivamente.';
+          ? 'Click to collapse • Right-click to inspect'
+          : 'Click to expand • Right-click to inspect';
       } else {
         ttCellFiles.style.display = 'none';
         ttCellDirs.style.display = 'none';
-        ttHint.textContent = 'Archivo individual.';
+        ttHint.textContent = 'File • Right-click to inspect';
       }
     }
 
@@ -1458,11 +1816,13 @@
     treemapCells = [];
     if (!treemapData) return;
 
-    const pad = 14;
-    const startX = pad;
-    const startY = pad;
-    const w = Math.max(100, viewWidth - pad * 2);
-    const h = Math.max(100, viewHeight - pad * 2);
+    const padX = 14;
+    const topPad = currentVariant === '3' ? 44 : (currentVariant === '2' ? 58 : 56);
+    const bottomPad = currentVariant === '3' ? 36 : (currentVariant === '2' ? 68 : 48);
+    const startX = padX;
+    const startY = topPad;
+    const w = Math.max(100, viewWidth - padX * 2);
+    const h = Math.max(100, viewHeight - topPad - bottomPad);
 
     layoutSquarified(treemapData, startX, startY, w, h, 1);
     updateNodeCountBadge();
@@ -1559,7 +1919,7 @@
           y: cellY,
           w: cellW,
           h: cellH,
-          color: color.fill,
+          color: color.tmFill,
           strokeColor: color.stroke,
           parentSize: nodeDto.size || totalSize
         };
@@ -1614,67 +1974,74 @@
   }
 
   function drawTreemap() {
+    const t = getActiveTheme();
     if (!treemapData) {
       ctx.save();
-      ctx.fillStyle = '#8b949e';
-      ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = t.labelSizeText;
+      ctx.font = '13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Cargando Treemap...', viewWidth / 2, viewHeight / 2);
+      ctx.fillText('Loading treemap...', viewWidth / 2, viewHeight / 2);
       ctx.restore();
       return;
     }
 
     ctx.save();
 
-    // Sort cells: lowest depth first so nested leaf cells draw on top
     const sortedCells = [...treemapCells].sort((a, b) => a.depth - b.depth);
+    const gap = t.treemapGap || 1;
+    const radius = t.treemapRadius || 0;
 
     for (const cell of sortedCells) {
       const isHovered = (cell === hoveredTreemapCell);
-      const w = Math.max(0, cell.w);
-      const h = Math.max(0, cell.h);
+      const x = cell.x + gap * 0.5;
+      const y = cell.y + gap * 0.5;
+      const w = Math.max(0, cell.w - gap);
+      const h = Math.max(0, cell.h - gap);
       if (w < 1 || h < 1) continue;
 
+      ctx.beginPath();
+      if (radius > 0 && ctx.roundRect) {
+        ctx.roundRect(x, y, w, h, Math.min(radius, w / 4, h / 4));
+      } else {
+        ctx.rect(x, y, w, h);
+      }
       ctx.fillStyle = cell.color;
-      ctx.fillRect(cell.x, cell.y, w, h);
+      ctx.fill();
 
       if (isHovered) {
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = t.treemapHoverStroke;
         ctx.lineWidth = 2.0;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 8;
-        ctx.strokeRect(cell.x + 1, cell.y + 1, w - 2, h - 2);
-        ctx.shadowBlur = 0;
+        ctx.stroke();
       } else {
-        ctx.strokeStyle = cell.depth === 1 ? '#334155' : '#1e293b';
-        ctx.lineWidth = cell.depth === 1 ? 1.5 : 1.0;
-        ctx.strokeRect(cell.x + 0.5, cell.y + 0.5, w - 1, h - 1);
+        ctx.strokeStyle = cell.depth === 1 ? cell.strokeColor : t.treemapStroke;
+        ctx.lineWidth = cell.depth === 1 ? 1.2 : 0.8;
+        ctx.stroke();
       }
 
-      const showHeader = (w >= 38 && h >= 18);
+      const showHeader = (w >= 42 && h >= 18);
       if (showHeader) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(cell.x + 2, cell.y + 2, w - 4, h - 4);
+        ctx.rect(x + 2, y + 2, w - 4, h - 4);
         ctx.clip();
 
-        const typeTag = (w >= 70) ? (cell.isDir ? '[DIR] ' : '[FILE] ') : '';
+        const typeTag = (w >= 84 && currentVariant === '3') ? (cell.isDir ? 'DIR ' : 'FILE ') : '';
         const pct = (cell.parentSize > 0)
-          ? ` (${Math.min(100, (cell.size / cell.parentSize) * 100).toFixed(0)}%)`
+          ? ` ${Math.min(100, (cell.size / cell.parentSize) * 100).toFixed(0)}%`
           : '';
         const text = `${typeTag}${cell.name}${pct}`;
 
-        ctx.fillStyle = isHovered ? '#ffffff' : '#f8fafc';
-        ctx.font = 'bold 11px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = t.treemapText;
+        ctx.font = '600 11px "Inter", system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(text, cell.x + 5, cell.y + 4);
+        ctx.fillText(text, x + 6, y + 5);
 
-        if (h >= 36 && w >= 60) {
-          ctx.fillStyle = isHovered ? '#38bdf8' : '#94a3b8';
-          ctx.font = '10px ui-monospace, monospace';
-          ctx.fillText(formatBytes(cell.size), cell.x + 5, cell.y + 18);
+        if (h >= 34 && w >= 62) {
+          ctx.fillStyle = t.treemapSubText;
+          ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
+          ctx.fillText(formatBytes(cell.size), x + 6, y + 19);
         }
         ctx.restore();
       }
@@ -1716,16 +2083,16 @@
       ttPercent.textContent = '100%';
     }
 
-    if (cell.isDir) {
+      if (cell.isDir) {
       ttCellFiles.style.display = 'flex';
       ttCellDirs.style.display = 'flex';
       ttFiles.textContent = formatNumber(cell.fileCount);
       ttDirs.textContent = formatNumber(cell.dirCount);
-      ttHint.textContent = 'Clic: Drill-down • Clic derecho: Inspector';
+      ttHint.textContent = 'Click: Drill down • Right-click: Inspect';
     } else {
       ttCellFiles.style.display = 'none';
       ttCellDirs.style.display = 'none';
-      ttHint.textContent = 'Archivo individual.';
+      ttHint.textContent = 'File • Right-click to inspect';
     }
 
     tooltip.classList.remove('hidden');
@@ -1757,12 +2124,12 @@
       if (btnSunburstUp) {
         btnSunburstUp.style.display = 'inline-flex';
         btnSunburstUp.disabled = !treemapParentPath;
-        btnSunburstUp.title = treemapParentPath ? `Subir a ${treemapParentPath}` : 'Directorio raíz';
+        btnSunburstUp.title = treemapParentPath ? `Up to ${treemapParentPath}` : 'Root directory';
       }
     }
 
     if (!data || !Array.isArray(data.children) || data.children.length === 0 || !data._depth3Loaded) {
-      showCanvasLoading(`Cargando Treemap de ${targetPath}...`);
+      showCanvasLoading(`Loading treemap for ${targetPath}...`);
       try {
         const params = new URLSearchParams({ path: targetPath, depth: String(treemapDepth) });
         const res = await fetch(`/api/node?${params.toString()}`);
@@ -1780,7 +2147,7 @@
           if (btnSunburstUp) {
             btnSunburstUp.style.display = 'inline-flex';
             btnSunburstUp.disabled = !treemapParentPath;
-            btnSunburstUp.title = treemapParentPath ? `Subir a ${treemapParentPath}` : 'Directorio raíz';
+            btnSunburstUp.title = treemapParentPath ? `Up to ${treemapParentPath}` : 'Root directory';
           }
         }
       } catch (err) {
@@ -1887,9 +2254,9 @@
           outerRadius: outerRadius,
           startAngle: secStart,
           endAngle: secEnd,
-          color: color.fill,
+          color: color.sunFill,
           strokeColor: color.stroke,
-          highlightColor: isDir ? 'rgba(56, 189, 248, 0.85)' : 'rgba(96, 165, 250, 0.85)'
+          highlightColor: color.stroke
         };
         sunburstSectors.push(sector);
 
@@ -1910,14 +2277,14 @@
 
           const sector = {
             node: {
-              name: `Otros (${smallList.length} elementos)`,
+              name: `Others (${smallList.length} items)`,
               size: sumSmallSize,
               fileCount: sumSmallFiles,
               dirCount: sumSmallDirs,
               isDir: true,
               children: smallList
             },
-            name: `Otros (${smallList.length})`,
+            name: `Others (${smallList.length})`,
             size: sumSmallSize,
             fileCount: sumSmallFiles,
             dirCount: sumSmallDirs,
@@ -1929,9 +2296,9 @@
             outerRadius: outerRadius,
             startAngle: secStart,
             endAngle: secEnd,
-            color: 'rgba(100, 116, 139, 0.45)',
-            strokeColor: '#94a3b8',
-            highlightColor: 'rgba(148, 163, 184, 0.85)'
+            color: getClusterColor().sunFill,
+            strokeColor: getClusterColor().stroke,
+            highlightColor: getClusterColor().stroke
           };
           sunburstSectors.push(sector);
         }
@@ -1943,13 +2310,14 @@
   }
 
   function drawSunburst() {
+    const t = getActiveTheme();
     if (!sunburstData) {
       ctx.save();
-      ctx.fillStyle = '#8b949e';
-      ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = t.labelSizeText;
+      ctx.font = '13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Cargando vista radial...', viewWidth / 2, viewHeight / 2);
+      ctx.fillText('Loading radial view...', viewWidth / 2, viewHeight / 2);
       ctx.restore();
       return;
     }
@@ -1961,7 +2329,7 @@
     const minDim = Math.min(viewWidth, viewHeight);
     const maxR = is180
       ? Math.max(140, (viewHeight * 0.68) * sunburstZoom)
-      : Math.max(130, (minDim / 2 - 35) * sunburstZoom);
+      : Math.max(130, (minDim / 2 - 42) * sunburstZoom);
     const R0 = Math.min(85, Math.max(55, maxR * 0.28));
 
     ctx.save();
@@ -1974,7 +2342,7 @@
       } else {
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
       }
-      ctx.strokeStyle = 'rgba(48, 54, 61, 0.25)';
+      ctx.strokeStyle = t.sunburstGuide;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -1991,18 +2359,11 @@
       ctx.fillStyle = isHovered ? sector.highlightColor : sector.color;
       ctx.fill();
 
-      ctx.strokeStyle = isHovered ? '#38bdf8' : '#080b10';
-      ctx.lineWidth = isHovered ? 2.5 : 1.5;
-      if (isHovered) {
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 8;
-      }
+      ctx.strokeStyle = isHovered ? t.sunburstHoverStroke : t.sunburstBorder;
+      ctx.lineWidth = isHovered ? 2.0 : 1.2;
       ctx.stroke();
-      if (isHovered) {
-        ctx.shadowBlur = 0;
-      }
 
-      // Sector text labels (toggleable via sunburstShowLabels)
+      // Sector text labels
       if (sunburstShowLabels) {
         const span = sector.endAngle - sector.startAngle;
         if (span >= 0.22 && sector.depth <= 2) {
@@ -2017,17 +2378,23 @@
           }
 
           ctx.save();
-          ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.font = '500 10px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
           const textMetrics = ctx.measureText(label);
           const textW = textMetrics.width;
 
-          ctx.fillStyle = 'rgba(15, 20, 28, 0.85)';
-          ctx.fillRect(lx - textW / 2 - 3, ly - 7, textW + 6, 14);
-          ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(lx - textW / 2 - 3, ly - 7, textW + 6, 14);
+          ctx.fillStyle = t.sunburstLabelBg;
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(lx - textW / 2 - 4, ly - 7.5, textW + 8, 15, 3);
+            ctx.fill();
+            ctx.strokeStyle = t.sunburstLabelBorder;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          } else {
+            ctx.fillRect(lx - textW / 2 - 4, ly - 7.5, textW + 8, 15);
+          }
 
-          ctx.fillStyle = isHovered ? '#38bdf8' : '#f8fafc';
+          ctx.fillStyle = t.sunburstLabelText;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(label, lx, ly);
@@ -2036,7 +2403,7 @@
       }
     }
 
-    // 3. Central Core (DESIGN.md §5 Vista 3: 100% TOTAL, Icon, Size)
+    // 3. Central Core
     const isCenterHovered = (hoveredSector && hoveredSector.isCenter);
     ctx.beginPath();
     if (is180) {
@@ -2045,19 +2412,12 @@
     } else {
       ctx.arc(cx, cy, R0, 0, Math.PI * 2);
     }
-    ctx.fillStyle = isCenterHovered ? 'rgba(56, 189, 248, 0.18)' : '#0f141c';
+    ctx.fillStyle = t.sunburstCoreBg;
     ctx.fill();
 
-    ctx.strokeStyle = isCenterHovered ? '#38bdf8' : '#334155';
-    ctx.lineWidth = isCenterHovered ? 2.5 : 1.8;
-    if (isCenterHovered) {
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 12;
-    }
+    ctx.strokeStyle = isCenterHovered ? t.sunburstCoreAccent : t.sunburstCoreStroke;
+    ctx.lineWidth = isCenterHovered ? 2.2 : 1.4;
     ctx.stroke();
-    if (isCenterHovered) {
-      ctx.shadowBlur = 0;
-    }
 
     // Central Core Typography
     ctx.textAlign = 'center';
@@ -2065,23 +2425,21 @@
 
     const textBaseY = is180 ? (cy - R0 * 0.45) : cy;
 
-    drawFolderGlyph(ctx, cx, textBaseY - 20, 16, '#38bdf8', 'rgba(56, 189, 248, 0.15)');
-
     let centerName = sunburstData.name || sunburstData.path || 'Root';
     if (centerName.length > 15) {
       centerName = centerName.slice(0, 13) + '…';
     }
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillText(centerName, cx, textBaseY - 4);
+    ctx.fillStyle = t.sunburstCoreText;
+    ctx.font = '600 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(centerName, cx, textBaseY - 11);
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 12px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(formatBytes(sunburstData.size || 0), cx, textBaseY + 12);
+    ctx.fillStyle = t.sunburstCoreAccent;
+    ctx.font = '600 12px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(formatBytes(sunburstData.size || 0), cx, textBaseY + 5);
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 9px system-ui, sans-serif';
-    ctx.fillText('100% TOTAL', cx, textBaseY + 25);
+    ctx.fillStyle = t.sunburstCoreSub;
+    ctx.font = '600 9px "Inter", system-ui, sans-serif';
+    ctx.fillText('100% TOTAL', cx, textBaseY + 20);
 
     ctx.restore();
   }
@@ -2134,10 +2492,10 @@
     if (sector.isCenter) {
       const d = sunburstData;
       if (ttTypePill) {
-        ttTypePill.textContent = 'RAÍZ';
+        ttTypePill.textContent = 'ROOT';
         ttTypePill.className = 'tt-type-pill mono';
       }
-      ttName.textContent = d.name || d.path || 'Raíz';
+      ttName.textContent = d.name || d.path || 'Root';
       ttPath.textContent = d.path || '';
       ttSize.textContent = formatBytes(d.size || 0);
       ttPercent.textContent = '100%';
@@ -2146,15 +2504,15 @@
       ttFiles.textContent = formatNumber(d.file_count || 0);
       ttDirs.textContent = formatNumber(d.dir_count || 0);
       ttHint.textContent = sunburstParentPath
-        ? 'Clic para subir al directorio superior (..)'
-        : 'Directorio raíz actual del sunburst.';
+        ? 'Click to go up one directory (..)'
+        : 'Current sunburst root directory';
     } else if (sector.isOthers) {
       if (ttTypePill) {
-        ttTypePill.textContent = 'GRUPO';
+        ttTypePill.textContent = 'GROUP';
         ttTypePill.className = 'tt-type-pill mono type-cluster';
       }
       ttName.textContent = sector.name;
-      ttPath.textContent = `Elementos menores en ${sector.parent.name || sector.parent.path}`;
+      ttPath.textContent = `Smaller items in ${sector.parent.name || sector.parent.path}`;
       ttSize.textContent = formatBytes(sector.size);
       const rootSize = (sunburstData && sunburstData.size) ? sunburstData.size : 1;
       const pct = Math.min(100, (sector.size / rootSize) * 100).toFixed(1);
@@ -2163,7 +2521,7 @@
       ttCellDirs.style.display = 'flex';
       ttFiles.textContent = formatNumber(sector.fileCount);
       ttDirs.textContent = formatNumber(sector.dirCount);
-      ttHint.textContent = `${formatNumber(sector.fileCount + sector.dirCount)} carpetas/archivos menores.`;
+      ttHint.textContent = `${formatNumber(sector.fileCount + sector.dirCount)} smaller files and folders`;
     } else {
       const isDir = sector.isDir;
       if (ttTypePill) {
@@ -2178,18 +2536,18 @@
       const rootSize = (sunburstData && sunburstData.size) ? sunburstData.size : 1;
       const pctParent = Math.min(100, (sector.size / parentSize) * 100).toFixed(1);
       const pctRoot = Math.min(100, (sector.size / rootSize) * 100).toFixed(1);
-      ttPercent.textContent = `${pctParent}% (${pctRoot}% raíz)`;
+      ttPercent.textContent = `${pctParent}% (${pctRoot}% root)`;
 
       if (isDir) {
         ttCellFiles.style.display = 'flex';
         ttCellDirs.style.display = 'flex';
         ttFiles.textContent = formatNumber(sector.fileCount);
         ttDirs.textContent = formatNumber(sector.dirCount);
-        ttHint.textContent = 'Clic: Drill-down • Clic derecho: Inspector';
+        ttHint.textContent = 'Click: Drill down • Right-click: Inspect';
       } else {
         ttCellFiles.style.display = 'none';
         ttCellDirs.style.display = 'none';
-        ttHint.textContent = 'Archivo individual.';
+        ttHint.textContent = 'File • Right-click to inspect';
       }
     }
 
@@ -2251,12 +2609,12 @@
       syncHeaderNavigation(data.path, data.size, data.file_count !== undefined ? data.file_count : data.fileCount, data.dir_count !== undefined ? data.dir_count : data.dirCount);
       if (btnSunburstUp) {
         btnSunburstUp.disabled = !sunburstParentPath;
-        btnSunburstUp.title = sunburstParentPath ? `Subir a ${sunburstParentPath}` : 'Directorio raíz';
+        btnSunburstUp.title = sunburstParentPath ? `Up to ${sunburstParentPath}` : 'Root directory';
       }
     }
 
     if (!data || !Array.isArray(data.children) || data.children.length === 0 || !data._depth3Loaded) {
-      showCanvasLoading(`Cargando vista radial de ${targetPath}...`);
+      showCanvasLoading(`Loading sunburst for ${targetPath}...`);
       try {
         const params = new URLSearchParams({ path: targetPath, depth: String(sunburstMaxDepth) });
         const res = await fetch(`/api/node?${params.toString()}`);
@@ -2273,7 +2631,7 @@
           syncHeaderNavigation(fetchedDto.path, fetchedDto.size, fetchedDto.file_count !== undefined ? fetchedDto.file_count : fetchedDto.fileCount, fetchedDto.dir_count !== undefined ? fetchedDto.dir_count : fetchedDto.dirCount);
           if (btnSunburstUp) {
             btnSunburstUp.disabled = !sunburstParentPath;
-            btnSunburstUp.title = sunburstParentPath ? `Subir a ${sunburstParentPath}` : 'Directorio raíz';
+            btnSunburstUp.title = sunburstParentPath ? `Up to ${sunburstParentPath}` : 'Root directory';
           }
         }
       } catch (err) {
@@ -2320,27 +2678,31 @@
     };
   }
 
-  // Default non-intrusive bottom-left placement, respecting HUD legend
+  // Default non-intrusive bottom-left placement, respecting HUD legend and dock
   function getDefaultInspectorPos(elWidth, elHeight) {
-    const pad = 18;
+    const pad = 16;
     const containerW = (canvasPanel && canvasPanel.clientWidth) || viewWidth || 800;
     const containerH = (canvasPanel && canvasPanel.clientHeight) || viewHeight || 600;
 
-    const w = elWidth || (contextInspector ? contextInspector.offsetWidth : 360) || 360;
+    const w = elWidth || (contextInspector ? contextInspector.offsetWidth : 340) || 340;
     const h = elHeight || (contextInspector ? contextInspector.offsetHeight : 340) || 340;
 
-    const hudLegend = canvasPanel ? canvasPanel.querySelector('.canvas-hud-legend') : null;
-    let bottomMargin = pad;
-    if (hudLegend && !hudLegend.classList.contains('hidden') && hudLegend.offsetHeight > 0) {
-      bottomMargin = hudLegend.offsetHeight + 24; // cleanly above HUD legend
-    }
-
     let x = pad;
-    let y = containerH - h - bottomMargin;
+    let y;
 
-    // In compact vertical space, don't overlap top toolbar (approx 60px)
-    if (y < 60) {
-      y = Math.max(pad, containerH - h - pad);
+    if (currentVariant === '2') {
+      // Variant 2 has bottom-center dock and top-left breadcrumbs
+      y = 64;
+    } else {
+      const hudLegend = canvasPanel ? canvasPanel.querySelector('.canvas-hud-legend') : null;
+      let bottomMargin = pad;
+      if (hudLegend && !hudLegend.classList.contains('hidden') && hudLegend.offsetHeight > 0) {
+        bottomMargin = hudLegend.offsetHeight + 22;
+      }
+      y = containerH - h - bottomMargin;
+      if (y < 60) {
+        y = Math.max(pad, containerH - h - pad);
+      }
     }
 
     return clampInspectorPos(x, y, w, h);
@@ -2420,21 +2782,21 @@
     ciName.textContent = dtoOrNode.name || dtoOrNode.path;
     ciPath.textContent = dtoOrNode.path;
     if (isCluster) {
-      ciBadge.textContent = 'GRUPO';
+      ciBadge.textContent = 'GROUP';
       ciBadge.className = 'ci-badge badge-cluster';
     } else {
-      ciBadge.textContent = isDir ? 'DIRECTORIO' : 'ARCHIVO';
+      ciBadge.textContent = isDir ? 'DIRECTORY' : 'FILE';
       ciBadge.className = isDir ? 'ci-badge' : 'ci-badge badge-file';
     }
     const totalVolume = (currentScanData && currentScanData.root && currentScanData.root.size) || (dtoOrNode.size || 1);
     const pctTotal = Math.min(100, ((dtoOrNode.size || 0) / totalVolume) * 100).toFixed(1);
     ciSize.textContent = formatBytes(dtoOrNode.size || 0);
-    ciSizeSub.textContent = `${pctTotal}% del volumen total`;
+    ciSizeSub.textContent = `${pctTotal}% of total volume`;
 
     const files = dtoOrNode.file_count !== undefined ? dtoOrNode.file_count : (dtoOrNode.fileCount || 0);
     const dirs = dtoOrNode.dir_count !== undefined ? dtoOrNode.dir_count : (dtoOrNode.dirCount || 0);
-    ciItems.textContent = `${formatNumber(files)} arch. / ${formatNumber(dirs)} dir.`;
-    ciItemsSub.textContent = isDir ? 'Elementos anidados' : '1 elemento';
+    ciItems.textContent = `${formatNumber(files)} f / ${formatNumber(dirs)} d`;
+    ciItemsSub.textContent = isDir ? 'Nested items' : '1 item';
 
     ciTopList.innerHTML = '';
     const children = dtoOrNode.children || dtoOrNode.rawChildren || [];
@@ -2467,7 +2829,7 @@
       emptyEl.className = 'ci-top-item';
       emptyEl.style.color = 'var(--text-tertiary)';
       emptyEl.style.fontStyle = 'italic';
-      emptyEl.textContent = 'Sin subelementos adicionales.';
+      emptyEl.textContent = 'No nested items.';
       ciTopList.appendChild(emptyEl);
     }
 
@@ -2487,8 +2849,8 @@
     btnCiCopyPath.onclick = async () => {
       try {
         await navigator.clipboard.writeText(dtoOrNode.path);
-        ciCopyText.textContent = '✓ Copiado';
-        setTimeout(() => { if (ciCopyText) ciCopyText.textContent = 'Copiar ruta'; }, 1600);
+        ciCopyText.textContent = 'Copied';
+        setTimeout(() => { if (ciCopyText) ciCopyText.textContent = 'Copy Path'; }, 1600);
       } catch (err) {
         console.error('Failed to copy path:', err);
       }
@@ -2521,7 +2883,7 @@
   function exportScanData(format) {
     const root = (currentScanData && currentScanData.root) || sunburstData || treemapData;
     if (!root) {
-      alert('No hay datos indexados disponibles para exportar.');
+      alert('No indexed scan data available to export.');
       return;
     }
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -2536,14 +2898,14 @@
       a.click();
       URL.revokeObjectURL(url);
     } else if (format === 'csv') {
-      const rows = [['Ruta', 'Nombre', 'Tipo', 'Tamano_Bytes', 'Tamano_Legible', 'Archivos', 'Carpetas']];
+      const rows = [['Path', 'Name', 'Type', 'Size_Bytes', 'Size_Formatted', 'Files', 'Directories']];
       function traverse(n) {
         if (!n) return;
         const isDir = Boolean(n.is_dir !== undefined ? n.is_dir : n.isDir);
         rows.push([
           `"${(n.path || '').replace(/"/g, '""')}"`,
           `"${(n.name || '').replace(/"/g, '""')}"`,
-          isDir ? 'Directorio' : 'Archivo',
+          isDir ? 'Directory' : 'File',
           n.size || 0,
           `"${formatBytes(n.size || 0)}"`,
           n.file_count !== undefined ? n.file_count : (n.fileCount || 0),
@@ -2627,7 +2989,7 @@
     } else {
       const target = treemapRootPath || sunburstRootPath || activeNavPath || rootNodeId;
       if (target) {
-        showCanvasLoading(`Sincronizando grafo con ${target}...`);
+        showCanvasLoading(`Syncing graph to ${target}...`);
         try {
           await syncPathToGraph(target);
         } catch (e) {
@@ -2924,7 +3286,7 @@
 
   // Safe Expand All: Expands visible directories up to safe limits (max 180 nodes, max 3 levels)
   async function expandAllSafe() {
-    showCanvasLoading('Expandiendo carpetas (modo seguro)...');
+    showCanvasLoading('Expanding directories...');
     try {
       const MAX_TOTAL_NODES = 180;
       const MAX_DEPTH_LEVELS = 3;
@@ -3114,7 +3476,7 @@
       return;
     }
 
-    showCanvasLoading('Cargando ruta en el grafo...');
+    showCanvasLoading('Loading path into graph...');
     try {
       await syncPathToGraph(targetPath);
     } catch (err) {
@@ -3128,7 +3490,7 @@
   // Scan Engine API Callers
   // ==========================================================================
   async function performScan(targetPath, force) {
-    showCanvasLoading('Indexando disco...');
+    showCanvasLoading('Indexing filesystem...');
     btnScan.disabled = true;
     btnRescan.disabled = true;
 
@@ -3179,7 +3541,7 @@
       }
     } catch (err) {
       console.error('Scan failed:', err);
-      alert(`Error al escanear: ${err.message}`);
+      alert(`Scan failed: ${err.message}`);
     } finally {
       hideCanvasLoading();
       btnScan.disabled = false;
@@ -3263,7 +3625,7 @@
   }
 
   function showCanvasLoading(text) {
-    overlayMsg.textContent = text || 'Procesando...';
+    overlayMsg.textContent = text || 'Processing...';
     canvasOverlay.classList.remove('hidden');
   }
 
@@ -3331,7 +3693,7 @@
       wsStatusText.textContent = 'I/O Live';
     } else if (status === 'connecting') {
       wsPill.className = 'ws-pill ws-disconnected';
-      wsStatusText.textContent = 'Conectando...';
+      wsStatusText.textContent = 'Connecting...';
     } else {
       wsPill.className = 'ws-pill ws-disconnected';
       wsStatusText.textContent = 'Disconnected';
@@ -3377,8 +3739,35 @@
     return unbundled;
   }
 
+  function buildSparklineSvg(samples) {
+    const w = 34;
+    const h = 11;
+    const pts = (samples && samples.length > 0) ? samples : [0, 0];
+    const maxVal = Math.max(5, ...pts);
+    const stepX = pts.length > 1 ? w / (pts.length - 1) : w;
+    const coords = pts.map((v, idx) => {
+      const x = (idx * stepX).toFixed(1);
+      const y = (h - 1.5 - (Math.min(maxVal, Math.max(0, v)) / maxVal) * (h - 3)).toFixed(1);
+      return `${x},${y}`;
+    }).join(' ');
+    return `<svg class="io-sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" points="${coords}"/></svg>`;
+  }
+
   function renderProcessTable() {
     const currentList = getEffectiveProcesses();
+
+    // Update rolling sparkline samples for each visible key
+    for (const p of currentList) {
+      const key = telemetryGroupedMode ? (p.name || String(p.pid)) : `${p.name}:${p.pid}`;
+      let hist = processSparkHistory.get(key);
+      if (!hist) {
+        hist = [];
+        processSparkHistory.set(key, hist);
+      }
+      hist.push(Math.min(100, Math.max(0, p.percent_io || 0)));
+      if (hist.length > 14) hist.shift();
+    }
+
     let filtered = [...currentList];
 
     // 1. Text Filter (Executable Name or any contained PID)
@@ -3439,22 +3828,21 @@
     peakWrite = Math.max(peakWrite, totalWrite);
 
     if (ioKpiReadVal) ioKpiReadVal.textContent = formatRate(totalRead);
-    if (ioKpiReadPeak) ioKpiReadPeak.textContent = `Pico: ${formatRate(peakRead)}`;
+    if (ioKpiReadPeak) ioKpiReadPeak.textContent = `Peak: ${formatRate(peakRead)}`;
     if (ioKpiWriteVal) ioKpiWriteVal.textContent = formatRate(totalWrite);
-    if (ioKpiWritePeak) ioKpiWritePeak.textContent = `Pico: ${formatRate(peakWrite)}`;
+    if (ioKpiWritePeak) ioKpiWritePeak.textContent = `Peak: ${formatRate(peakWrite)}`;
 
-    // Storage Diagnostic Card (DESIGN.md §4.2)
+    // Storage Diagnostic Card
     if (diagVolumeUsage && currentScanData && currentScanData.root) {
-      diagVolumeUsage.textContent = `Indexado: ${formatBytes(currentScanData.root.size || 0)}`;
+      diagVolumeUsage.textContent = `Indexed: ${formatBytes(currentScanData.root.size || 0)}`;
     }
     // 4. Render Rows
     if (filtered.length === 0) {
-      ioTbody.innerHTML = `<tr><td colspan="5" class="table-empty-state">No se detectaron procesos coincidentes.</td></tr>`;
+      ioTbody.innerHTML = `<tr><td colspan="5" class="table-empty-state">No matching processes detected.</td></tr>`;
       return;
     }
 
     let rowsHtml = '';
-    // Display up to 50 active processes for silky-smooth rendering
     const displayList = filtered.slice(0, 50);
 
     for (const p of displayList) {
@@ -3462,10 +3850,12 @@
       const pctFormatted = percent.toFixed(1) + '%';
       const count = p.process_count || (p.pids ? p.pids.length : 1);
       const hasMulti = count > 1;
+      const sparkKey = telemetryGroupedMode ? (p.name || String(p.pid)) : `${p.name}:${p.pid}`;
+      const sparkSvg = buildSparklineSvg(processSparkHistory.get(sparkKey));
 
       // Badge for multiple process instances
       const badgeHtml = hasMulti
-        ? `<span class="badge-count" title="${count} procesos activos de este ejecutable">${count}x</span>`
+        ? `<span class="badge-count" title="${count} active instances">${count}x</span>`
         : '';
 
       // PID column display
@@ -3490,7 +3880,10 @@
           <td class="col-write mono">${formatRate(p.write_bytes_sec || 0)}</td>
           <td class="col-io">
             <div class="io-pct-cell">
-              <span class="io-pct-text mono">${pctFormatted}</span>
+              <div class="io-pct-top text-cyan">
+                ${sparkSvg}
+                <span class="io-pct-text mono">${pctFormatted}</span>
+              </div>
               <div class="io-bar-track">
                 <div class="io-bar-fill" style="width: ${percent}%;"></div>
               </div>
@@ -3725,7 +4118,7 @@
       filterSmallFiles = !filterSmallFiles;
       btnToggleFilterFiles.classList.toggle('active', filterSmallFiles);
       if (filterLabel) {
-        filterLabel.textContent = filterSmallFiles ? 'Archivos: OFF' : 'Archivos: ON';
+        filterLabel.textContent = filterSmallFiles ? 'Files: OFF' : 'Files: ON';
       }
       if (filterIcon) {
         filterIcon.innerHTML = filterSmallFiles
@@ -3789,7 +4182,7 @@
       btnSbGeom.addEventListener('click', () => {
         sunburstAngleMode = (sunburstAngleMode === '360') ? '180' : '360';
         if (sbGeomLabel) {
-          sbGeomLabel.textContent = (sunburstAngleMode === '180') ? '180° Semicírculo' : '360° Completo';
+          sbGeomLabel.textContent = (sunburstAngleMode === '180') ? '180° Fan' : '360° Full';
         }
         btnSbGeom.classList.toggle('active', sunburstAngleMode === '180');
         if (currentViewMode === 'sunburst') {
@@ -3896,8 +4289,8 @@
           telemetryGroupedMode = true;
           btnModeGrouped.classList.add('active');
           btnModeIndividual.classList.remove('active');
-          if (thNameLabel) thNameLabel.textContent = 'Ejecutable';
-          if (thPidLabel) thPidLabel.textContent = 'PID / Instancias';
+          if (thNameLabel) thNameLabel.textContent = 'Executable';
+          if (thPidLabel) thPidLabel.textContent = 'PID / Inst';
           renderProcessTable();
         }
       });
@@ -3907,7 +4300,7 @@
           telemetryGroupedMode = false;
           btnModeIndividual.classList.add('active');
           btnModeGrouped.classList.remove('active');
-          if (thNameLabel) thNameLabel.textContent = 'Proceso';
+          if (thNameLabel) thNameLabel.textContent = 'Process';
           if (thPidLabel) thPidLabel.textContent = 'PID';
           renderProcessTable();
         }
@@ -3919,6 +4312,7 @@
   }
 
   function init() {
+    initVariantSwitcher();
     handleResize();
     setupEventListeners();
 

@@ -1,29 +1,38 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DiscoScope — Real-time Disk &amp; I/O Engine</title>
+  <title>DiscoScope — Real-Time Disk &amp; I/O Engine</title>
   <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/variants.css" />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="icon" type="image/png" href="/static/icon.png" />
   <link rel="apple-touch-icon" href="/static/icon.png" />
 </head>
-<body class="cockpit-theme">
+<body class="cockpit-theme" data-variant="1">
+  <script>
+    (function () {
+      try {
+        var v = new URLSearchParams(window.location.search).get('variant') || localStorage.getItem('discoscope-variant') || '1';
+        if (/^[1-5]$/.test(v)) document.body.setAttribute('data-variant', v);
+      } catch (_) {}
+    })();
+  </script>
   <div class="cockpit-app">
-    <!-- Cockpit / Engineering Dashboard Header -->
-    <header class="cockpit-header">
+    <!-- Top Global Navigation & Command Header -->
+    <header class="cockpit-header" id="cockpit-header">
       <div class="header-brand">
         <div class="brand-icon-halo">
-          <img src="/static/icon.png" alt="DiscoScope Radar" class="brand-icon-img" />
+          <img src="/static/icon.png" alt="DiscoScope" class="brand-icon-img" />
         </div>
         <div class="brand-meta">
-          <div class="brand-title">Disco<span class="neon-accent">Scope</span> <span class="brand-version-chip">v1.4.0 • Zero-CGO (Go)</span></div>
-          <div class="brand-sub">Real-time Disk &amp; I/O Engine</div>
+          <div class="brand-title"><span>Disco<span class="neon-accent">Scope</span></span> <span class="brand-version-chip">v1.4</span></div>
+          <div class="brand-sub">Disk &amp; I/O Engine</div>
         </div>
       </div>
 
-      <!-- Scan Bar -->
+      <!-- Command / Path Bar -->
       <div class="header-scan-bar">
         <div class="scan-input-group">
           <svg class="scan-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -32,33 +41,32 @@
           <input
             type="text"
             id="scan-path-input"
-            placeholder="Ruta a escanear (ej. . o C:\ o /)..."
+            placeholder="Scan path (e.g. . or C:\ or /)..."
             spellcheck="false"
             autocomplete="off"
           />
-          <kbd class="kbd-shortcut" title="Atajo de teclado">⌘K / Ctrl+K</kbd>
-          <button id="btn-scan" class="cockpit-btn btn-primary" title="Iniciar escaneo">
+          <kbd class="kbd-shortcut" title="Focus path bar (Cmd/Ctrl+K)">⌘K</kbd>
+          <button id="btn-scan" class="cockpit-btn btn-primary" title="Scan target path">
             <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7" cy="7" r="5"/>
-              <path d="m11 11 3.5 3.5"/>
-              <path d="M7 4.5v5M4.5 7h5"/>
+              <circle cx="7" cy="7" r="4.8"/>
+              <path d="m10.8 10.8 3.2 3.2"/>
             </svg>
             <span>Scan</span>
           </button>
-          <button id="btn-rescan" class="cockpit-btn btn-secondary" title="Forzar re-escaneo profundo">
-            <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M1.5 2.5v4h4M14.5 13.5v-4h-4"/>
-              <path d="M2.8 10a5.5 5.5 0 1 0 .9-6.3L1.5 6.5M13.2 6a5.5 5.5 0 1 0-.9 6.3l2.2-2.8"/>
+          <button id="btn-rescan" class="cockpit-btn btn-secondary" title="Force deep rescan">
+            <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 3.5v3.5h3.5M14 12.5V9h-3.5"/>
+              <path d="M3.1 9.8a5.2 5.2 0 0 0 9.1 1.7L14 9M12.9 6.2a5.2 5.2 0 0 0-9.1-1.7L2 7"/>
             </svg>
-            <span>Re-indexar</span>
+            <span>Rescan</span>
           </button>
           <div class="export-dropdown-wrap">
-            <button id="btn-export-toggle" class="cockpit-btn btn-secondary" title="Exportar datos del escaneo">
+            <button id="btn-export-toggle" class="cockpit-btn btn-secondary" title="Export scan report">
               <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M8 2v8.5m0 0L5 7.5m3 3 3-3"/>
-                <path d="M2.5 11v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11"/>
+                <path d="M8 2.5v7.5m0 0L5.2 7.2M8 10l2.8-2.8"/>
+                <path d="M2.5 11.5v1.8a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.8"/>
               </svg>
-              <span>Exportar</span>
+              <span>Export</span>
               <span class="dropdown-caret">▾</span>
             </button>
             <div id="export-dropdown-menu" class="export-menu hidden">
@@ -68,8 +76,8 @@
                   <path d="M10.5 3c1.5 0 2.5 1 2.5 2.5v1.2c0 .8.5 1.3 1.3 1.3-.8 0-1.3.5-1.3 1.3v1.2c0 1.5-1 2.5-2.5 2.5"/>
                 </svg>
                 <div class="export-item-text">
-                  <span class="export-item-title">JSON Estructurado</span>
-                  <span class="export-item-desc">Árbol jerárquico completo</span>
+                  <span class="export-item-title">Structured JSON</span>
+                  <span class="export-item-desc">Full hierarchical directory tree</span>
                 </div>
               </button>
               <button class="export-item" id="btn-export-csv">
@@ -78,8 +86,8 @@
                   <path d="M2 6.5h12M6.5 6.5v7M10.5 6.5v7"/>
                 </svg>
                 <div class="export-item-text">
-                  <span class="export-item-title">CSV Tabular</span>
-                  <span class="export-item-desc">Ruta, tamaño, archivos y carpetas</span>
+                  <span class="export-item-title">Tabular CSV</span>
+                  <span class="export-item-desc">Path, size, file &amp; folder counts</span>
                 </div>
               </button>
             </div>
@@ -87,63 +95,95 @@
         </div>
       </div>
 
-      <!-- Dynamic Header Telemetry Badges (DESIGN.md §4.1) -->
-      <div class="header-badges">
-        <div class="telemetry-badge path-badge" id="badge-path-wrap" title="Ruta escaneada actual">
-          <span class="badge-label">RUTA</span>
-          <span class="badge-val mono" id="hdr-path">-</span>
+      <!-- Compact Telemetry Readout & Live Variant Switcher -->
+      <div class="header-right-cluster">
+        <div class="header-badges">
+          <div class="telemetry-badge path-badge" id="badge-path-wrap" title="Active scanned path">
+            <span class="badge-label">Path</span>
+            <span class="badge-val mono" id="hdr-path">-</span>
+          </div>
+          <div class="telemetry-badge" title="Total indexed volume">
+            <span class="badge-label">Indexed</span>
+            <span class="badge-val mono text-cyan" id="hdr-size">0 B</span>
+          </div>
+          <div class="telemetry-badge" title="Indexed files and directories">
+            <span class="badge-label">Items</span>
+            <span class="badge-val mono" id="hdr-items">0 f / 0 d</span>
+          </div>
+          <div class="telemetry-badge" title="Scanner completion latency">
+            <span class="badge-label">Scan</span>
+            <span class="badge-val mono text-amber" id="hdr-duration">0 ms</span>
+          </div>
+          <div class="telemetry-badge" title="Go backend heap allocation">
+            <span class="badge-label">RAM</span>
+            <span class="badge-val mono text-violet" id="hdr-memory">0 MB</span>
+          </div>
         </div>
-        <div class="telemetry-badge" title="Tamaño acumulado total">
-          <span class="badge-label">INDEXADO</span>
-          <span class="badge-val mono text-cyan" id="hdr-size">0 B</span>
+
+        <!-- Live Design Variant Switcher (1-5) -->
+        <div class="variant-switcher" role="group" aria-label="UI Design Variant">
+          <span class="variant-switcher-label">Design</span>
+          <button type="button" class="variant-pill active" data-set-variant="1" title="1: Obsidian Precision (Linear / Raycast)">1</button>
+          <button type="button" class="variant-pill" data-set-variant="2" title="2: Spatial Canvas (Figma / Vercel)">2</button>
+          <button type="button" class="variant-pill" data-set-variant="3" title="3: Engineering Instrument (Ghostty / Grafana)">3</button>
+          <button type="button" class="variant-pill" data-set-variant="4" title="4: Frosted Glass Studio (macOS Sequoia)">4</button>
+          <button type="button" class="variant-pill" data-set-variant="5" title="5: Swiss Technical Light (Observable / TE)">5</button>
         </div>
-        <div class="telemetry-badge" title="Elementos indexados">
-          <span class="badge-label">ARCHIVOS</span>
-          <span class="badge-val mono" id="hdr-items">0 f / 0 d</span>
-        </div>
-        <div class="telemetry-badge" title="Tiempo de respuesta del colector">
-          <span class="badge-label">LATENCIA ESCANEO</span>
-          <span class="badge-val mono text-amber" id="hdr-duration">0 ms</span>
-        </div>
-        <div class="telemetry-badge" title="Memoria RAM Go asignada">
-          <span class="badge-label">RAM BACKEND</span>
-          <span class="badge-val mono text-violet" id="hdr-memory">0 MB</span>
-        </div>
-        <div class="ws-pill ws-disconnected" id="ws-pill" title="Estado de WebSocket I/O Stream">
+
+        <div class="ws-pill ws-disconnected" id="ws-pill" title="WebSocket I/O Stream status" role="status">
           <span class="pulse-dot"></span>
           <span class="ws-text" id="ws-status-text">Disconnected</span>
         </div>
       </div>
     </header>
 
-    <!-- Main Split Layout -->
+    <!-- Main Workspace -->
     <div class="cockpit-workspace">
-      <!-- Central/Left Canvas Area -->
+      <!-- Central Visualization Area -->
       <section class="canvas-panel" id="canvas-panel">
-        <!-- Floating HUD Toolbar -->
-        <div class="canvas-hud-toolbar">
-          <!-- View Mode Switcher (DESIGN.md §4 & §5, WCAG Tablist) -->
-          <div class="hud-group view-mode-group" role="tablist" aria-label="Modo de Visualización">
-            <button id="btn-view-graph" class="hud-btn active" role="tab" aria-selected="true" title="Vista 1: Grafo de Nodos (Bubble Tree)">
-              <span>☊</span> <span>Grafo</span>
+        <!-- View & Breadcrumb HUD Toolbar -->
+        <div class="canvas-hud-toolbar" id="canvas-hud-toolbar">
+          <div class="hud-dock-main">
+          <!-- View Mode Switcher (WCAG Tablist) -->
+          <div class="hud-group view-mode-group" role="tablist" aria-label="Visualization Mode">
+            <button id="btn-view-graph" class="hud-btn active" role="tab" aria-selected="true" title="Bubble Tree Graph">
+              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2"/>
+                <circle cx="3" cy="4" r="1.5"/>
+                <circle cx="13" cy="4" r="1.5"/>
+                <circle cx="13" cy="12" r="1.5"/>
+                <path d="M4.2 5l2.2 1.8M11.8 5L9.6 6.8M11.8 11L9.6 9.2"/>
+              </svg>
+              <span>Graph</span>
             </button>
-            <button id="btn-view-treemap" class="hud-btn" role="tab" aria-selected="false" title="Vista 2: Treemap (Squarified Hierarchy)">
-              <span>⊞</span> <span>Treemap</span>
+            <button id="btn-view-treemap" class="hud-btn" role="tab" aria-selected="false" title="Squarified Treemap">
+              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <rect x="2" y="2.5" width="12" height="11" rx="1"/>
+                <path d="M8 2.5v11M8 8h6"/>
+              </svg>
+              <span>Treemap</span>
             </button>
-            <button id="btn-view-sunburst" class="hud-btn" role="tab" aria-selected="false" title="Vista 3: Sunburst (Concentric Radial)">
-              <span>◎</span> <span>Sunburst</span>
+            <button id="btn-view-sunburst" class="hud-btn" role="tab" aria-selected="false" title="Concentric Sunburst">
+              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2"/>
+                <circle cx="8" cy="8" r="5.8"/>
+                <path d="M8 2.2v3.6M13.8 8h-3.6M8 13.8v-3.6"/>
+              </svg>
+              <span>Sunburst</span>
             </button>
           </div>
+
           <div class="hud-divider"></div>
-          <div class="hud-group">
-            <button id="btn-zoom-in" class="hud-btn" title="Acercar (Zoom In)">＋</button>
-            <button id="btn-zoom-out" class="hud-btn" title="Alejar (Zoom Out)">－</button>
-            <button id="btn-fit-view" class="hud-btn" title="Centrar y Ajustar Vista">⛶ Centrar</button>
-            <button id="btn-sunburst-up" class="hud-btn" style="display: none;" title="Subir al directorio superior (..)">
-              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M8 13.5V2.5M3.5 7 8 2.5 12.5 7"/>
+
+          <div class="hud-group hud-zoom-group">
+            <button id="btn-zoom-in" class="hud-btn hud-icon-only" title="Zoom In">+</button>
+            <button id="btn-zoom-out" class="hud-btn hud-icon-only" title="Zoom Out">−</button>
+            <button id="btn-fit-view" class="hud-btn" title="Fit to View">Fit</button>
+            <button id="btn-sunburst-up" class="hud-btn" style="display: none;" title="Up one directory (..)">
+              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 13V3M4 7l4-4 4 4"/>
               </svg>
-              <span>Subir</span>
+              <span>Up</span>
             </button>
           </div>
 
@@ -151,21 +191,21 @@
           <div class="hud-contextual-group" id="hud-graph-controls" style="display: inline-flex; align-items: center; gap: 6px;">
             <div class="hud-divider" id="hud-physics-divider"></div>
             <div class="hud-group" id="hud-physics-group">
-              <button id="btn-toggle-physics" class="hud-btn active" title="Pausar o Reanudar simulación física">
-                <span id="physics-icon">⏸</span> <span id="physics-label">Física</span>
+              <button id="btn-toggle-physics" class="hud-btn active" title="Pause or resume physics simulation">
+                <span id="physics-icon">⏸</span> <span id="physics-label">Physics</span>
               </button>
-              <button id="btn-toggle-filter-files" class="hud-btn" title="Ocultar o Mostrar archivos pequeños (< 1 MB)">
+              <button id="btn-toggle-filter-files" class="hud-btn" title="Show or hide small files (&lt; 1 MB)">
                 <svg class="hud-icon svg-icon" id="filter-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M1.5 8s2.5-5 6.5-5 6.5 5 6.5 5-2.5 5-6.5 5-6.5-5-6.5-5z"/>
-                  <circle cx="8" cy="8" r="2.5"/>
+                  <circle cx="8" cy="8" r="2.2"/>
                 </svg>
-                <span id="filter-label">Archivos: ON</span>
+                <span id="filter-label">Files: ON</span>
               </button>
             </div>
             <div class="hud-divider" id="hud-spacing-divider"></div>
             <div class="hud-group hud-slider-group" id="hud-spacing-group">
-              <label for="spacing-slider" class="hud-slider-label" title="Ajustar factor de separación entre nodos">
-                <span class="hud-slider-icon">⟷</span> Espaciado
+              <label for="spacing-slider" class="hud-slider-label" title="Node spacing multiplier">
+                <span>Spacing</span>
               </label>
               <input
                 type="range"
@@ -175,80 +215,75 @@
                 max="2.4"
                 step="0.1"
                 value="1.35"
-                title="Factor de espaciado del grafo"
+                title="Graph spacing multiplier"
               />
               <span id="spacing-val" class="hud-slider-val mono">1.4x</span>
             </div>
             <div class="hud-divider" id="hud-expand-divider"></div>
             <div class="hud-group" id="hud-expand-group">
-              <button id="btn-expand-all" class="hud-btn" title="Expandir directorios de forma progresiva">
-                <span>⊞</span> <span>Expandir Todo</span>
-              </button>
-              <button id="btn-collapse-all" class="hud-btn" title="Colapsar todo a la raíz">
-                <span>⊟</span> <span>Colapsar Todo</span>
-              </button>
+              <button id="btn-expand-all" class="hud-btn" title="Progressively expand directories">Expand</button>
+              <button id="btn-collapse-all" class="hud-btn" title="Collapse back to root">Collapse</button>
             </div>
           </div>
 
-          <!-- Treemap Contextual Controls (DESIGN.md §5 Vista 2) -->
+          <!-- Treemap Contextual Controls -->
           <div class="hud-contextual-group" id="hud-treemap-controls" style="display: none; align-items: center; gap: 6px;">
             <div class="hud-divider"></div>
-            <div class="hud-pill-group" title="Profundidad de anidamiento Treemap">
-              <span class="hud-label">Nivel</span>
+            <div class="hud-pill-group" title="Treemap nesting depth">
+              <span class="hud-label">Depth</span>
               <button id="btn-tm-depth-2" class="hud-btn hud-pill-btn">L2</button>
               <button id="btn-tm-depth-3" class="hud-btn hud-pill-btn active">L3</button>
               <button id="btn-tm-depth-4" class="hud-btn hud-pill-btn">L4</button>
             </div>
-            <button id="btn-tm-threshold" class="hud-btn" title="Alternar filtro de micro-archivos (> 50 MB)">
+            <button id="btn-tm-threshold" class="hud-btn" title="Filter out files smaller than 50 MB">
               <span>&gt; 50 MB</span>
             </button>
           </div>
 
-          <!-- Sunburst Contextual Controls (DESIGN.md §5 Vista 3) -->
+          <!-- Sunburst Contextual Controls -->
           <div class="hud-contextual-group" id="hud-sunburst-controls" style="display: none; align-items: center; gap: 6px;">
             <div class="hud-divider"></div>
-            <button id="btn-sb-geom" class="hud-btn" title="Alternar entre círculo 360° y abanico 180°">
-              <span id="sb-geom-label">360° Completo</span>
+            <button id="btn-sb-geom" class="hud-btn" title="Toggle between 360° wheel and 180° fan">
+              <span id="sb-geom-label">360° Full</span>
             </button>
-            <div class="hud-pill-group" title="Profundidad de anillos radiales">
-              <span class="hud-label">Nivel</span>
+            <div class="hud-pill-group" title="Sunburst ring depth">
+              <span class="hud-label">Depth</span>
               <button id="btn-sb-depth-2" class="hud-btn hud-pill-btn">L2</button>
               <button id="btn-sb-depth-3" class="hud-btn hud-pill-btn">L3</button>
               <button id="btn-sb-depth-4" class="hud-btn hud-pill-btn active">L4</button>
             </div>
-            <button id="btn-sb-labels" class="hud-btn active" title="Alternar visibilidad de etiquetas radiales">
-              <svg class="hud-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2.5 2.5h5l6 6-5 5-6-6v-5z"/>
-                <circle cx="5" cy="5" r="1" fill="currentColor"/>
-              </svg>
-              <span id="sb-labels-label">Etiquetas</span>
+            <button id="btn-sb-labels" class="hud-btn active" title="Toggle radial sector labels">
+              <span id="sb-labels-label">Labels</span>
             </button>
           </div>
+          </div><!-- /.hud-dock-main -->
 
-          <div class="hud-divider"></div>
-          <!-- Integrated Breadcrumbs Bar -->
+          <div class="hud-crumbs-wrap">
+          <div class="hud-divider hud-crumb-divider"></div>
+          <!-- Breadcrumbs Bar -->
           <div class="hud-breadcrumbs" id="hud-breadcrumbs">
             <span class="crumb active" data-path="">Root</span>
           </div>
+          </div><!-- /.hud-crumbs-wrap -->
         </div>
 
-        <!-- Canvas Element -->
+        <!-- Canvas 2D Viewport -->
         <canvas id="canvas"></canvas>
 
-        <!-- Floating HUD Legend & Status -->
-        <div class="canvas-hud-legend">
+        <!-- Bottom HUD Legend & Visible Counter -->
+        <div class="canvas-hud-legend" id="canvas-hud-legend">
           <div class="legend-scale">
             <span class="legend-chip"><span class="chip-color chip-light"></span> &lt; 500 MB</span>
-            <span class="legend-chip"><span class="chip-color chip-med"></span> 500 MB - 5 GB</span>
-            <span class="legend-chip"><span class="chip-color chip-heavy"></span> 5 GB - 20 GB</span>
+            <span class="legend-chip"><span class="chip-color chip-med"></span> 500 MB – 5 GB</span>
+            <span class="legend-chip"><span class="chip-color chip-heavy"></span> 5 GB – 20 GB</span>
             <span class="legend-chip"><span class="chip-color chip-massive"></span> &gt; 20 GB</span>
           </div>
           <div class="hud-counter">
-            <span id="canvas-node-count" class="mono">0</span> <span id="canvas-node-label">nodos visibles</span>
+            <span id="canvas-node-count" class="mono">0</span> <span id="canvas-node-label">visible nodes</span>
           </div>
         </div>
 
-        <!-- Floating Interactive Tooltip -->
+        <!-- Hover Tooltip -->
         <div id="canvas-tooltip" class="floating-tooltip hidden">
           <div class="tt-header">
             <span class="tt-type-pill mono" id="tt-type-pill">DIR</span>
@@ -257,45 +292,45 @@
           <div class="tt-path mono" id="tt-path">-</div>
           <div class="tt-grid">
             <div class="tt-cell">
-              <span class="tt-label">Tamaño</span>
+              <span class="tt-label">Size</span>
               <span class="tt-value mono text-cyan" id="tt-size">-</span>
             </div>
             <div class="tt-cell">
-              <span class="tt-label">% del Padre</span>
+              <span class="tt-label">% of Parent</span>
               <span class="tt-value mono text-emerald" id="tt-percent">-</span>
             </div>
             <div class="tt-cell" id="tt-cell-files">
-              <span class="tt-label">Archivos</span>
+              <span class="tt-label">Files</span>
               <span class="tt-value mono" id="tt-files">-</span>
             </div>
             <div class="tt-cell" id="tt-cell-dirs">
-              <span class="tt-label">Subcarpetas</span>
+              <span class="tt-label">Folders</span>
               <span class="tt-value mono" id="tt-dirs">-</span>
             </div>
           </div>
-          <div class="tt-action-hint" id="tt-hint">Clic para inspeccionar / expandir</div>
+          <div class="tt-action-hint" id="tt-hint">Click to inspect or expand</div>
         </div>
 
-        <!-- Floating Contextual Inspector (DESIGN.md §6 Glassmorphism Modal Popover) -->
+        <!-- Draggable Contextual Inspector -->
         <div id="context-inspector" class="context-inspector hidden" role="dialog" aria-labelledby="ci-name">
-          <div class="ci-drag-indicator" id="ci-drag-handle" title="Arrastrar inspector">
+          <div class="ci-drag-indicator" id="ci-drag-handle" title="Drag inspector">
             <span class="ci-drag-pill"></span>
           </div>
           <div class="ci-header" id="ci-header">
             <div class="ci-title-wrap">
-              <div class="ci-grip-icon" aria-hidden="true" title="Arrastrar para mover">
+              <div class="ci-grip-icon" aria-hidden="true" title="Drag to move">
                 <svg class="ci-grip-dots svg-icon" viewBox="0 0 10 16" fill="currentColor">
-                  <circle cx="2.5" cy="3" r="1.5"/>
-                  <circle cx="2.5" cy="8" r="1.5"/>
-                  <circle cx="2.5" cy="13" r="1.5"/>
-                  <circle cx="7.5" cy="3" r="1.5"/>
-                  <circle cx="7.5" cy="8" r="1.5"/>
-                  <circle cx="7.5" cy="13" r="1.5"/>
+                  <circle cx="2.5" cy="3" r="1.4"/>
+                  <circle cx="2.5" cy="8" r="1.4"/>
+                  <circle cx="2.5" cy="13" r="1.4"/>
+                  <circle cx="7.5" cy="3" r="1.4"/>
+                  <circle cx="7.5" cy="8" r="1.4"/>
+                  <circle cx="7.5" cy="13" r="1.4"/>
                 </svg>
               </div>
               <div class="ci-meta">
                 <div class="ci-title-row">
-                  <span class="ci-badge" id="ci-badge">DIRECTORIO</span>
+                  <span class="ci-badge" id="ci-badge">DIRECTORY</span>
                   <span class="ci-name mono" id="ci-name">-</span>
                 </div>
                 <div class="ci-path-row">
@@ -303,77 +338,71 @@
                 </div>
               </div>
             </div>
-            <button id="btn-ci-close" class="ci-close-btn" title="Cerrar inspector (Esc)">✕</button>
+            <button id="btn-ci-close" class="ci-close-btn" title="Close inspector (Esc)">✕</button>
           </div>
 
           <div class="ci-metrics-grid">
             <div class="ci-metric-card">
-              <span class="ci-metric-label">ESPACIO OCUPADO</span>
+              <span class="ci-metric-label">Space Used</span>
               <span class="ci-metric-val mono text-cyan" id="ci-size">-</span>
-              <span class="ci-metric-sub" id="ci-size-sub">- del volumen</span>
+              <span class="ci-metric-sub" id="ci-size-sub">- of total</span>
             </div>
             <div class="ci-metric-card">
-              <span class="ci-metric-label">ARCHIVOS / ELEMENTOS</span>
+              <span class="ci-metric-label">Items</span>
               <span class="ci-metric-val mono text-emerald" id="ci-items">-</span>
-              <span class="ci-metric-sub" id="ci-items-sub">- del padre</span>
+              <span class="ci-metric-sub" id="ci-items-sub">Nested items</span>
             </div>
           </div>
 
-          <!-- Heavy Packages / Subdirectories -->
           <div class="ci-top-section">
-            <div class="ci-section-title">PAQUETES / SUBDIRECTORIOS MÁS PESADOS</div>
-            <div class="ci-top-list" id="ci-top-list">
-              <!-- Populated dynamically -->
-            </div>
+            <div class="ci-section-title">Heaviest Children</div>
+            <div class="ci-top-list" id="ci-top-list"></div>
           </div>
 
-          <!-- Action Buttons -->
           <div class="ci-actions">
-            <button id="btn-ci-root" class="cockpit-btn btn-primary" title="Hacer raíz temporal en la vista">
+            <button id="btn-ci-root" class="cockpit-btn btn-primary" title="Focus view on this directory">
               <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="7" cy="7" r="5"/>
-                <path d="m11 11 3.5 3.5"/>
+                <circle cx="7" cy="7" r="4.8"/>
+                <path d="m10.8 10.8 3.2 3.2"/>
                 <path d="M7 4.5v5M4.5 7h5"/>
               </svg>
-              <span>Hacer raíz / Zoom</span>
+              <span>Focus Root</span>
             </button>
-            <button id="btn-ci-copy-path" class="cockpit-btn btn-secondary" title="Copiar ruta absoluta al portapapeles">
+            <button id="btn-ci-copy-path" class="cockpit-btn btn-secondary" title="Copy absolute path">
               <svg class="btn-icon svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
                 <path d="M10.5 5.5V3.5a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 0 2.5 3.5v5a1.5 1.5 0 0 0 1.5 1.5h2"/>
               </svg>
-              <span id="ci-copy-text">Copiar ruta</span>
+              <span id="ci-copy-text">Copy Path</span>
             </button>
+          </div>
         </div>
 
-        <!-- Scan Spinner Overlay -->
+        <!-- Loading Overlay -->
         <div id="canvas-overlay" class="canvas-overlay hidden">
           <div class="overlay-spinner"></div>
-          <div class="overlay-text" id="overlay-msg">Indexando sistema de archivos...</div>
+          <div class="overlay-text" id="overlay-msg">Indexing filesystem...</div>
         </div>
 
-        <!-- Sidebar Toggle Button (Floating on edge) -->
-        <button id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Mostrar/Ocultar Telemetría de E/S">
+        <!-- Floating Sidebar Toggle Button -->
+        <button id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Toggle Process I/O Telemetry">
           <span id="sidebar-toggle-icon">⇥</span>
         </button>
       </section>
 
-      <!-- Right Collapsible Panel: Live Disk I/O Process Telemetry -->
+      <!-- Right Collapsible Telemetry Sidebar -->
       <aside class="io-sidebar" id="io-sidebar">
-        <!-- Sidebar Header -->
         <div class="sidebar-header">
           <div class="sidebar-title-bar">
             <div class="sidebar-title">
               <svg class="sidebar-title-icon svg-icon text-cyan" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="3" width="12" height="10" rx="2"/>
-                <path d="M5 8h6M5 11h3"/>
+                <path d="M1.5 8h2.5l2-4.5 3 9 2-4.5h3.5"/>
               </svg>
-              <h3>Telemetría de E/S de Disco por Proceso</h3>
+              <h3>Process Disk I/O</h3>
             </div>
             <span class="badge-live-stream">1 Hz Live</span>
           </div>
 
-          <!-- Controls Bar: Search & Group Toggle -->
           <div class="sidebar-controls">
             <div class="sidebar-search">
               <svg class="search-lens svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -383,102 +412,101 @@
               <input
                 type="text"
                 id="io-search-input"
-                placeholder="Filtrar por proceso o PID..."
+                placeholder="Filter by process or PID..."
                 spellcheck="false"
                 autocomplete="off"
               />
-              <button id="btn-clear-search" class="clear-search-btn" title="Limpiar filtro">✕</button>
+              <button id="btn-clear-search" class="clear-search-btn" title="Clear filter">✕</button>
             </div>
             <div class="sidebar-toggle-group">
               <div class="view-toggle" id="io-view-toggle">
-                <button type="button" id="btn-mode-grouped" class="toggle-opt active" title="Agrupar métricas por ejecutable">Agrupado</button>
-                <button type="button" id="btn-mode-individual" class="toggle-opt" title="Ver desglose individual por PID">Por PID</button>
+                <button type="button" id="btn-mode-grouped" class="toggle-opt active" title="Group metrics by executable">Grouped</button>
+                <button type="button" id="btn-mode-individual" class="toggle-opt" title="Show individual PIDs">By PID</button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Upper KPI Cards with Flow & Peak Telemetry (DESIGN.md §4.2) -->
+        <!-- Throughput Summary Strip -->
         <div class="io-kpi-bar">
           <div class="io-kpi-card read-kpi">
             <div class="io-kpi-header">
-              <span class="io-kpi-label">LECTURA TOTAL</span>
+              <span class="io-kpi-label">Read Rate</span>
               <span class="io-kpi-arrow">↓</span>
             </div>
             <div class="io-kpi-val mono text-emerald" id="io-kpi-read-val">0 B/s</div>
-            <div class="io-kpi-sub mono" id="io-kpi-read-peak">Pico: 0 B/s</div>
+            <div class="io-kpi-sub mono" id="io-kpi-read-peak">Peak: 0 B/s</div>
           </div>
           <div class="io-kpi-card write-kpi">
             <div class="io-kpi-header">
-              <span class="io-kpi-label">ESCRITURA TOTAL</span>
+              <span class="io-kpi-label">Write Rate</span>
               <span class="io-kpi-arrow">↑</span>
             </div>
             <div class="io-kpi-val mono text-rose" id="io-kpi-write-val">0 B/s</div>
-            <div class="io-kpi-sub mono" id="io-kpi-write-peak">Pico: 0 B/s</div>
+            <div class="io-kpi-sub mono" id="io-kpi-write-peak">Peak: 0 B/s</div>
           </div>
         </div>
 
-        <!-- Process Table Body -->
+        <!-- Process Table -->
         <div class="sidebar-table-wrap">
           <table class="io-table" id="io-table">
             <thead>
               <tr>
-                <th class="th-sortable col-name" data-col="name" title="Ordenar por Nombre de Proceso">
-                  <span id="th-name-label">Ejecutable</span> <span class="sort-icon" id="sort-name"></span>
+                <th class="th-sortable col-name" data-col="name" title="Sort by process name">
+                  <span id="th-name-label">Executable</span> <span class="sort-icon" id="sort-name"></span>
                 </th>
-                <th class="th-sortable col-pid" data-col="pid" title="Ordenar por PID / Instancias">
-                  <span id="th-pid-label">PID / Instancias</span> <span class="sort-icon" id="sort-pid"></span>
+                <th class="th-sortable col-pid" data-col="pid" title="Sort by PID / instances">
+                  <span id="th-pid-label">PID / Inst</span> <span class="sort-icon" id="sort-pid"></span>
                 </th>
-                <th class="th-sortable col-read" data-col="read" title="Ordenar por Tasa de Lectura">
-                  <span>Lectura</span> <span class="sort-icon" id="sort-read"></span>
+                <th class="th-sortable col-read" data-col="read" title="Sort by read rate">
+                  <span>Read</span> <span class="sort-icon" id="sort-read"></span>
                 </th>
-                <th class="th-sortable col-write" data-col="write" title="Ordenar por Tasa de Escritura">
-                  <span>Escritura</span> <span class="sort-icon" id="sort-write"></span>
+                <th class="th-sortable col-write" data-col="write" title="Sort by write rate">
+                  <span>Write</span> <span class="sort-icon" id="sort-write"></span>
                 </th>
-                <th class="th-sortable col-io" data-col="percent" title="Ordenar por % I/O Total">
+                <th class="th-sortable col-io" data-col="percent" title="Sort by I/O share">
                   <span>% I/O</span> <span class="sort-icon" id="sort-percent">▼</span>
                 </th>
               </tr>
             </thead>
             <tbody id="io-tbody">
               <tr>
-                <td colspan="5" class="table-empty-state">Conectando con el stream de telemetría...</td>
+                <td colspan="5" class="table-empty-state">Connecting to telemetry stream...</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <!-- Sidebar Summary Footer -->
+        <!-- Sidebar Footer -->
         <footer class="sidebar-footer">
           <div class="io-totals-card">
             <div class="io-total-metric">
               <span class="io-direction-icon read-icon">↓</span>
               <div class="io-total-data">
-                <span class="io-total-label">Lectura Total</span>
+                <span class="io-total-label">Total Read</span>
                 <span class="io-total-val mono text-emerald" id="io-total-read">0 B/s</span>
               </div>
             </div>
             <div class="io-total-metric">
               <span class="io-direction-icon write-icon">↑</span>
               <div class="io-total-data">
-                <span class="io-total-label">Escritura Total</span>
+                <span class="io-total-label">Total Write</span>
                 <span class="io-total-val mono text-rose" id="io-total-write">0 B/s</span>
               </div>
             </div>
           </div>
 
-          <!-- Storage / Partition Diagnostic Card (DESIGN.md §4.2) -->
           <div class="storage-diagnostic-card">
             <div class="diag-header">
-              <span class="diag-title">ALMACENAMIENTO ESCANEADO</span>
-              <span class="diag-status-pill">● Salud: 100% SMART</span>
+              <span class="diag-title">Scanned Volume</span>
+              <span class="diag-status-pill">● Healthy • Zero-CGO</span>
             </div>
             <div class="diag-bar-track">
               <div class="diag-bar-fill" id="diag-bar-fill" style="width: 100%;"></div>
             </div>
             <div class="diag-footer">
-              <span class="diag-sub mono" id="diag-volume-usage">Indexado: 0 B</span>
-              <span class="diag-engine-tag">En vivo • Zero-CGO</span>
+              <span class="diag-sub mono" id="diag-volume-usage">Indexed: 0 B</span>
+              <span class="diag-engine-tag">60 FPS Canvas</span>
             </div>
           </div>
         </footer>

@@ -1,0 +1,586 @@
+/* ==========================================================================
+   DiscoScope — 5 Distinct 2026 UI Directions
+   Controlled via body[data-variant="1".."5"]
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Variant 1: Obsidian Precision (Linear / Raycast style)
+   Ultra-clean #09090b neutral dark, 1px hairline dividers, calm tabular-nums
+   -------------------------------------------------------------------------- */
+body[data-variant="1"] .variant-pill.active {
+  background: #fafafa;
+  color: #09090b;
+}
+
+body[data-variant="1"] .cockpit-btn.btn-primary {
+  background: #fafafa;
+  color: #09090b;
+}
+
+body[data-variant="1"] .view-mode-group .hud-btn.active {
+  background: #27272a;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #fafafa;
+}
+
+body[data-variant="1"] .io-bar-fill {
+  background: #38bdf8;
+}
+
+/* --------------------------------------------------------------------------
+   Variant 2: Spatial Canvas (Figma / TLDraw / Vercel style)
+   Maximum breathing room, floating top pill + bottom-center view dock,
+   floating collapsible telemetry drawer, monochrome + surgical #3b82f6 accent
+   -------------------------------------------------------------------------- */
+body[data-variant="2"] {
+  --bg-canvas: #0b0c0f;
+  --bg-panel: #13151a;
+  --bg-surface-elevated: #1b1e25;
+  --bg-card-hover: #232730;
+  --bg-input: #0e1014;
+  --bg-hud: rgba(19, 21, 26, 0.88);
+  --bg-tooltip: rgba(19, 21, 26, 0.96);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-high-contrast: rgba(255, 255, 255, 0.16);
+  --accent-primary: #3b82f6;
+  --accent-primary-ink: #ffffff;
+  --accent-focus: #60a5fa;
+  --accent-cyan: #60a5fa;
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.52);
+}
+
+body[data-variant="2"] .cockpit-app {
+  background: var(--bg-canvas);
+}
+
+body[data-variant="2"] .cockpit-header {
+  margin: 10px 14px 0 14px;
+  height: 46px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-hud);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+body[data-variant="2"] .scan-input-group {
+  border-radius: 999px;
+  padding: 2px 4px 2px 11px;
+}
+
+body[data-variant="2"] .cockpit-btn.btn-primary {
+  border-radius: 999px;
+}
+
+body[data-variant="2"] .cockpit-btn.btn-secondary {
+  border-radius: 999px;
+}
+
+body[data-variant="2"] .variant-switcher {
+  border-radius: 999px;
+  padding: 2px 3px;
+}
+
+body[data-variant="2"] .variant-pill {
+  border-radius: 999px;
+}
+
+body[data-variant="2"] .variant-pill.active {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+/* Spatial Canvas HUD split: top-left breadcrumbs, bottom-center dock, top-right legend */
+body[data-variant="2"] .canvas-hud-toolbar {
+  inset: 0;
+  top: 0;
+  left: 0;
+  max-width: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+body[data-variant="2"] .hud-crumbs-wrap {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  pointer-events: auto;
+  background: var(--bg-hud);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 5px 12px;
+  box-shadow: var(--shadow-float);
+  max-width: calc(100% - 455px);
+}
+
+body[data-variant="2"] .hud-crumb-divider {
+  display: none;
+}
+
+body[data-variant="2"] .hud-dock-main {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: rgba(19, 21, 26, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-high-contrast);
+  border-radius: 999px;
+  padding: 4px 10px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  max-width: calc(100% - 28px);
+  overflow-x: auto;
+}
+
+body[data-variant="2"] .view-mode-group {
+  border-radius: 999px;
+}
+
+body[data-variant="2"] .view-mode-group .hud-btn {
+  border-radius: 999px;
+}
+
+body[data-variant="2"] .view-mode-group .hud-btn.active {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+body[data-variant="2"] .canvas-hud-legend {
+  top: 14px;
+  right: 54px;
+  bottom: auto;
+  left: auto;
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+
+body[data-variant="2"] .sidebar-toggle-btn {
+  top: 14px;
+  right: 14px;
+  border-radius: 999px;
+}
+
+/* Floating Drawer Sidebar */
+body[data-variant="2"] .io-sidebar {
+  margin: 10px 14px 14px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+}
+
+body[data-variant="2"] .io-sidebar.collapsed {
+  margin-right: calc(-1 * var(--sidebar-width) - 14px);
+}
+
+body[data-variant="2"] .context-inspector {
+  border-radius: 14px;
+}
+
+body[data-variant="2"] .io-bar-fill {
+  background: #3b82f6;
+}
+
+@media (max-width: 1180px) {
+  body[data-variant="2"] .canvas-hud-legend {
+    display: none;
+  }
+  body[data-variant="2"] .hud-crumbs-wrap {
+    max-width: calc(100% - 76px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Variant 3: Engineering Instrument (Ghostty / Zed / Grafana style)
+   Flat architectural splits, rectilinear 2px geometry, live mini I/O sparklines,
+   compact full-width top/bottom instrument rails
+   -------------------------------------------------------------------------- */
+body[data-variant="3"] {
+  --bg-canvas: #0a0d12;
+  --bg-panel: #0f131a;
+  --bg-surface-elevated: #151b24;
+  --bg-card-hover: #1b2330;
+  --bg-input: #080b0f;
+  --bg-hud: #0f131a;
+  --bg-tooltip: rgba(15, 19, 26, 0.98);
+  --border-subtle: #232c3b;
+  --border-high-contrast: #334155;
+  --accent-primary: #22d3ee;
+  --accent-primary-ink: #041016;
+  --accent-focus: #22d3ee;
+  --accent-cyan: #22d3ee;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --header-height: 46px;
+  --sidebar-width: 454px;
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+body[data-variant="3"] .cockpit-header {
+  padding: 0 12px;
+  background: #0d1117;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+body[data-variant="3"] .brand-version-chip,
+body[data-variant="3"] .ws-pill,
+body[data-variant="3"] .badge-live-stream,
+body[data-variant="3"] .variant-pill,
+body[data-variant="3"] .variant-switcher,
+body[data-variant="3"] .telemetry-badge,
+body[data-variant="3"] .scan-input-group,
+body[data-variant="3"] .cockpit-btn,
+body[data-variant="3"] .hud-btn,
+body[data-variant="3"] .view-mode-group,
+body[data-variant="3"] .context-inspector,
+body[data-variant="3"] .floating-tooltip {
+  border-radius: 2px;
+}
+
+body[data-variant="3"] .telemetry-badge {
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  padding: 2px 9px;
+}
+
+body[data-variant="3"] .variant-pill.active {
+  background: #22d3ee;
+  color: #041016;
+}
+
+/* Flush full-width instrument bar along top of canvas */
+body[data-variant="3"] .canvas-hud-toolbar {
+  top: 0;
+  left: 0;
+  right: 0;
+  max-width: 100%;
+  width: 100%;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #0f131a;
+  backdrop-filter: none;
+  box-shadow: none;
+  padding: 4px 48px 4px 10px;
+  height: 36px;
+}
+
+body[data-variant="3"] .view-mode-group .hud-btn.active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #22d3ee;
+}
+
+body[data-variant="3"] .sidebar-toggle-btn {
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 36px;
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: #0f131a;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Flush full-width instrument status footer along bottom of canvas */
+body[data-variant="3"] .canvas-hud-legend {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: #0f131a;
+  backdrop-filter: none;
+  box-shadow: none;
+  justify-content: space-between;
+  padding: 4px 12px;
+  height: 28px;
+}
+
+body[data-variant="3"] .chip-color {
+  border-radius: 1px;
+}
+
+/* Live Mini I/O Sparklines enabled in Variant 3 */
+body[data-variant="3"] .col-io {
+  width: 108px;
+}
+
+body[data-variant="3"] .io-sparkline {
+  display: block;
+}
+
+body[data-variant="3"] .io-bar-fill {
+  background: linear-gradient(90deg, #06b6d4, #22d3ee);
+}
+
+/* --------------------------------------------------------------------------
+   Variant 4: Frosted Glass Studio (macOS Sequoia / Spatial Glass style)
+   Layered translucent surfaces, calibrated backdrop blur, soft rounded panes,
+   pastel-semantic ring nodes
+   -------------------------------------------------------------------------- */
+body[data-variant="4"] {
+  --bg-canvas: #070b14;
+  --bg-panel: rgba(20, 26, 44, 0.56);
+  --bg-surface-elevated: rgba(30, 38, 62, 0.54);
+  --bg-card-hover: rgba(46, 58, 92, 0.62);
+  --bg-input: rgba(11, 15, 27, 0.58);
+  --bg-hud: rgba(22, 28, 48, 0.62);
+  --bg-tooltip: rgba(18, 24, 42, 0.84);
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-high-contrast: rgba(255, 255, 255, 0.20);
+  --accent-primary: #7dd3fc;
+  --accent-primary-ink: #081221;
+  --accent-focus: #7dd3fc;
+  --accent-cyan: #7dd3fc;
+  --accent-emerald: #6ee7b7;
+  --accent-amber: #fcd34d;
+  --accent-rose: #fda4af;
+  --severity-low: #6ee7b7;
+  --severity-med: #93c5fd;
+  --severity-high: #fcd34d;
+  --severity-critical: #fda4af;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-float: 0 22px 48px rgba(2, 6, 20, 0.52);
+}
+
+body[data-variant="4"] .cockpit-app {
+  background:
+    radial-gradient(60% 55% at 15% 15%, rgba(56, 189, 248, 0.14), transparent 70%),
+    radial-gradient(50% 50% at 85% 85%, rgba(168, 85, 247, 0.13), transparent 70%),
+    radial-gradient(45% 45% at 55% 40%, rgba(16, 185, 129, 0.06), transparent 70%),
+    #060913;
+}
+
+body[data-variant="4"] .cockpit-header {
+  background: rgba(17, 22, 38, 0.64);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+body[data-variant="4"] .cockpit-workspace {
+  padding: 10px;
+  gap: 10px;
+}
+
+body[data-variant="4"] .canvas-panel {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(12, 16, 28, 0.50);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 44px rgba(0, 0, 0, 0.35);
+}
+
+body[data-variant="4"] .io-sidebar {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(20, 26, 44, 0.58);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), var(--shadow-float);
+  overflow: hidden;
+}
+
+body[data-variant="4"] .io-sidebar.collapsed {
+  margin-right: calc(-1 * var(--sidebar-width) - 10px);
+}
+
+body[data-variant="4"] .sidebar-header,
+body[data-variant="4"] .sidebar-footer,
+body[data-variant="4"] .sidebar-table-wrap {
+  background: transparent;
+}
+
+body[data-variant="4"] .io-table thead {
+  background: rgba(25, 32, 54, 0.85);
+  backdrop-filter: blur(12px);
+}
+
+body[data-variant="4"] .canvas-hud-toolbar,
+body[data-variant="4"] .canvas-hud-legend,
+body[data-variant="4"] .context-inspector,
+body[data-variant="4"] .floating-tooltip,
+body[data-variant="4"] .sidebar-toggle-btn {
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--shadow-float);
+}
+
+body[data-variant="4"] .canvas-hud-toolbar,
+body[data-variant="4"] .canvas-hud-legend,
+body[data-variant="4"] .scan-input-group,
+body[data-variant="4"] .variant-switcher,
+body[data-variant="4"] .variant-pill,
+body[data-variant="4"] .cockpit-btn,
+body[data-variant="4"] .view-mode-group,
+body[data-variant="4"] .view-mode-group .hud-btn,
+body[data-variant="4"] .sidebar-toggle-btn {
+  border-radius: 999px;
+}
+
+body[data-variant="4"] .variant-pill.active {
+  background: linear-gradient(135deg, #7dd3fc, #a5b4fc);
+  color: #081221;
+}
+
+body[data-variant="4"] .cockpit-btn.btn-primary {
+  background: linear-gradient(135deg, #7dd3fc, #93c5fd);
+  color: #081221;
+}
+
+body[data-variant="4"] .io-bar-fill {
+  background: linear-gradient(90deg, #93c5fd, #6ee7b7);
+}
+
+/* --------------------------------------------------------------------------
+   Variant 5: Swiss Technical Light / Editorial (Observable / Teenage Eng.)
+   Crisp #f4f5f7 / #ffffff surfaces, high-contrast #111827 ink,
+   signal orange #ff4f00 + cobalt blue #1d4ed8 technical accents
+   -------------------------------------------------------------------------- */
+body[data-variant="5"] {
+  --bg-canvas: #f2f4f7;
+  --bg-panel: #ffffff;
+  --bg-surface-elevated: #f8f9fb;
+  --bg-card-hover: #eceff4;
+  --bg-input: #f3f4f6;
+  --bg-hud: rgba(255, 255, 255, 0.94);
+  --bg-tooltip: rgba(255, 255, 255, 0.98);
+  --border-subtle: #e2e5ea;
+  --border-high-contrast: #c7cdd6;
+
+  --severity-critical: #dc2626;
+  --severity-high: #d97706;
+  --severity-med: #1d4ed8;
+  --severity-low: #059669;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  --text-inverted: #ffffff;
+
+  --accent-primary: #ff4f00;
+  --accent-primary-ink: #ffffff;
+  --accent-focus: #ff4f00;
+  --accent-cyan: #1d4ed8;
+  --accent-emerald: #047857;
+  --accent-amber: #b45309;
+  --accent-rose: #be123c;
+  --accent-red: #dc2626;
+  --accent-blue: #1d4ed8;
+  --accent-violet: #6d28d9;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-float: 0 8px 24px rgba(17, 24, 39, 0.08), 0 1px 3px rgba(17, 24, 39, 0.06);
+}
+
+body[data-variant="5"] .cockpit-header {
+  background: #ffffff;
+  border-bottom: 1px solid #d1d5db;
+}
+
+body[data-variant="5"] .neon-accent {
+  color: #ff4f00;
+}
+
+body[data-variant="5"] .cockpit-btn.btn-primary {
+  background: #ff4f00;
+  color: #ffffff;
+}
+
+body[data-variant="5"] .cockpit-btn.btn-primary:hover {
+  background: #e64700;
+  opacity: 1;
+}
+
+body[data-variant="5"] .variant-pill.active {
+  background: #111827;
+  color: #ffffff;
+}
+
+body[data-variant="5"] .view-mode-group .hud-btn.active {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+body[data-variant="5"] .hud-btn.active {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+body[data-variant="5"] .crumb.active {
+  background: rgba(255, 79, 0, 0.10);
+  color: #c2410c;
+}
+
+body[data-variant="5"] .ws-pill.ws-live {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+body[data-variant="5"] .ws-pill.ws-live .ws-text {
+  color: #065f46;
+}
+
+body[data-variant="5"] .badge-live-stream {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+body[data-variant="5"] .tt-type-pill,
+body[data-variant="5"] .ci-badge {
+  background: rgba(29, 78, 216, 0.10);
+  border-color: rgba(29, 78, 216, 0.28);
+  color: #1d4ed8;
+}
+
+body[data-variant="5"] .io-bar-fill {
+  background: #ff4f00;
+}
+
+body[data-variant="5"] .diag-bar-fill {
+  background: #111827;
+}
+
+body[data-variant="5"] .canvas-overlay {
+  background: rgba(242, 244, 247, 0.78);
+}
+
+body[data-variant="5"] .overlay-spinner {
+  border-color: #d1d5db;
+  border-top-color: #ff4f00;
+}
+
+body[data-variant="5"] .hud-range-slider::-webkit-slider-thumb {
+  background: #ff4f00;
+  border-color: #ffffff;
+}
+
+body[data-variant="5"] .hud-range-slider::-moz-range-thumb {
+  background: #ff4f00;
+  border-color: #ffffff;
+}
