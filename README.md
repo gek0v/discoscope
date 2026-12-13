@@ -1,207 +1,174 @@
+[English](README.md) | [Español](README.es.md)
+
 # DiscoScope
 
-**DiscoScope** es un analizador de espacio en disco y monitor de operaciones de entrada/salida (I/O) en tiempo real, concebido bajo los principios de **ultraligereza, consumo mínimo de recursos (<50 MB RAM) y nula fricción de despliegue (cero dependencias externas / binario único autosuficiente sin CGO)**.
+[![Go Version](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![CI](https://github.com/gek0v/discoscope/actions/workflows/ci.yml/badge.svg)](https://github.com/gek0v/discoscope/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/gek0v/discoscope?display_name=tag)](https://github.com/gek0v/discoscope/releases)
+[![License](https://img.shields.io/github/license/gek0v/discoscope)](https://github.com/gek0v/discoscope)
 
-La herramienta indexa sistemas de archivos a máxima velocidad mediante un motor de escaneo concurrente con pools de workers acotados, expone un servidor HTTP/WebSocket embebido (`//go:embed`) y proyecta la jerarquía de directorios como un grafo circular interactivo (*Bubble Tree Graph*) renderizado en HTML5 Canvas a 60 FPS. Al mismo tiempo, recopila y transmite telemetría periódica del kernel del sistema operativo con el desglose del consumo de E/S por proceso activo.
+**DiscoScope** is an ultra-lightweight, single-binary disk space analyzer and real-time per-process disk I/O monitor built in pure Go (`CGO_ENABLED=0`).
 
----
+It indexes directories at SSD/NVMe speed using a bounded worker pool with hardlink deduplication, embeds its zero-dependency web UI via `//go:embed`, and renders your filesystem at **60 FPS** in HTML5 Canvas 2D across three interactive views (**Bubble Tree Graph**, **Squarified Treemap**, and **Radial Sunburst**) alongside a **1 Hz WebSocket live process I/O telemetry** sidebar.
 
-## Características Principales
-
-- **Velocidad Extrema e Indexación Concurrente:** Bounded Worker Pool (32-64 goroutines configurables) que satura positivamente el canal de lectura en SSD/NVMe sin agotar descriptores de archivo ni bloquear la interfaz.
-- **Grafo Circular Interactivo (HTML5 2D Canvas - Zero-Bloat):**
-  - Renderizado nativo en Canvas 2D en JavaScript vanilla sin dependencias de frameworks externos (sin React, Vue ni librerías pesadas tipo D3 o WebGL).
-  - Radio de nodos proporcional al logaritmo del tamaño acumulado (`log10(size)`), evitando colisiones desproporcionadas.
-  - Tonalidad semántica: gradiente dinámico desde verde (archivos ligeros <1 MB), cyan/azul, amarillo/naranja, hasta rojo intenso (>10 GB).
-  - **Hit-testing geométrico espacial**, zoom semántico, panning suave, drag-and-drop de nodos y tooltip enriquecido con detalles completos de ruta, tamaño formateado y recuento de subelementos.
-  - **Lazy Loading (Carga Bajo Demanda):** Expansión/colapso con un clic para explorar subdirectorios profundos sin sobrecargar la memoria del navegador.
-- **Telemetría de I/O en Tiempo Real por Proceso:**
-  - Emisión vía WebSocket (`/ws/io-stream`) a 1 Hz con backpressure y descarte de clientes lentos.
-  - Dashboard lateral reactivo con tasas de lectura/escritura (`MB/s`), porcentaje de I/O acumulado respecto al total del sistema y filtro de búsqueda por PID o nombre de ejecutable.
-- **Binario Único Autosuficiente:**
-  - Compilación estática pura en Go sin runtime CGO.
-  - Frontend web completamente embebido en el ejecutable final con directivas `//go:embed`.
-  - Apertura automática del navegador predeterminado al iniciar.
+![DiscoScope Demo](docs/demo.gif)
 
 ---
 
-## Matriz de Compatibilidad y Arquitectura Sin CGO
+## Why DiscoScope?
 
-DiscoScope está implementado en Go 100% puro, lo que garantiza una **compilación cruzada instantánea y limpia** hacia cualquier arquitectura sin requerir toolchains externos de C/C++ ni bibliotecas dinámicas compartidas.
-
-| Sistema Operativo | Arquitectura | Mecanismo de Telemetría I/O | Binario Compilado | Dependencia CGO |
-| :--- | :--- | :--- | :--- | :--- |
-| **Windows** | `amd64` (x86_64) | Win32 API (`GetProcessIoCounters`, `CreateToolhelp32Snapshot`) | `bin/discoscope-windows-amd64.exe` | **No (CGO=0)** |
-| **Linux** | `amd64` (x86_64) | Kernel `procfs` (`/proc/[pid]/io`, `/proc/[pid]/stat`, `/proc/[pid]/cmdline`) | `bin/discoscope-linux-amd64` | **No (CGO=0)** |
-| **Linux** | `arm64` (AArch64) | Kernel `procfs` (`/proc/[pid]/io`) | `bin/discoscope-linux-arm64` | **No (CGO=0)** |
-| **macOS (Darwin)**| `arm64` (Apple Silicon) | Colector nativo sin CGO / métricas de sistema | `bin/discoscope-darwin-arm64` | **No (CGO=0)** |
-| **macOS (Darwin)**| `amd64` (Intel) | Colector nativo sin CGO / métricas de sistema | `bin/discoscope-darwin-amd64` | **No (CGO=0)** |
+- **Single Static Binary (< 8 MB), Zero Runtime Dependencies:** Built with `CGO_ENABLED=0` and `-ldflags="-s -w" -trimpath`. Web assets (`HTML/CSS/JS`) are embedded directly inside the executable via `//go:embed`.
+- **Ultra-Low Footprint (< 50 MB RAM):** Designed for fast local diagnostics and remote servers alike without Electron, Node.js, or heavy runtimes.
+- **60 FPS Zero-Bloat Canvas 2D UI (No Frameworks):** Vanilla JS + Canvas 2D (no React, Vue, D3, or WebGL):
+  - **Bubble Tree Graph:** Force-directed circular layout with `log10(size)` node scaling, semantic size coloring (`<500 MB` emerald, `500 MB–5 GB` blue, `5 GB–20 GB` amber, `>20 GB` crimson), spatial hit-testing, pan, semantic zoom, node dragging, and click-to-expand lazy loading (`/api/node?depth=1`).
+  - **Squarified Treemap:** Nested proportional rectangles with configurable depth (`L2`/`L3`/`L4`), micro-file filtering (`>50 MB`), and instant drill-down.
+  - **Concentric Sunburst:** `360°` full ring or `180°` fan geometry, `L2`/`L3`/`L4` ring depth, toggleable radial labels, and parent-directory ascent.
+  - **Floating Contextual Inspector:** Draggable glassmorphism card showing exact size, item counts, heaviest subdirectories, and one-click root focus or path copy.
+- **High-Throughput Concurrent Scanner:**
+  - Bounded worker pool (`--workers`, default `32`) saturating SSD/NVMe queues without exhausting file descriptors.
+  - Platform-native fast directory enumeration (`FindFirstFileW`/`FindNextFileW` on Windows; `os.ReadDir` + `Stat_t` on Linux/macOS).
+  - **Hardlink Deduplication (POSIX & NTFS):** Tracks `(Dev, Ino)` on POSIX and `(VolumeSerialNumber, FileIndex)` on NTFS so multi-linked files are not double-counted.
+  - **Windows Reparse Point Classification:** Safely distinguishes NTFS symlinks, junctions/mount points, WOF compressed files, and dehydrated cloud placeholders (e.g. OneDrive).
+  - **Symlink Cycle Guard:** Prevents infinite loops on cyclic links.
+- **Real-Time Per-Process Disk I/O Telemetry:**
+  - Streams live read/write rates (`B/s`, `KB/s`, `MB/s`), peak throughput, and `% I/O` share over `WS /ws/io-stream` at `1 Hz` with slow-client backpressure handling.
+  - Supports grouping by executable name or viewing individual PIDs, with live search filtering and column sorting.
+- **Headless Automation Mode (`--headless`):**
+  - Export complete directory trees directly to structured JSON (`--export-json`) or tabular CSV (`--export-csv`) without launching the web server or browser.
 
 ---
 
-## Uso Rápido
+## OS Support Matrix
 
-### En Windows:
-```cmd
-:: Ejecutar directamente el binario compilado analizando el disco C:\ o la ruta deseada
-discoscope.exe --path C:\
+DiscoScope is written in 100% pure Go (`CGO_ENABLED=0`) for effortless cross-compilation across platforms:
 
-:: O mediante el código fuente con Go instalado
-go run . --path C:\Users
+| Operating System | Architecture | Disk Scan, Hardlink Dedup, Web UI & Headless Export | Real-Time Per-PID I/O Telemetry | Implementation / Notes |
+| :--- | :--- | :---: | :---: | :--- |
+| **Windows** | `amd64` (x86_64) | ✅ Supported | ✅ Supported | Win32 API (`CreateToolhelp32Snapshot`, `GetProcessIoCounters`) |
+| **Linux** | `amd64`, `arm64` | ✅ Supported | ✅ Supported | Kernel `procfs` (`/proc/[pid]/io`, `/proc/[pid]/comm`) |
+| **macOS (Darwin)** | `arm64` (Apple Silicon), `amd64` (Intel) | ✅ Supported | ⏳ Coming soon (stub) | Disk scan, hardlink dedup, web UI & headless export fully supported; `internal/telemetry/collector_darwin.go` currently returns an empty slice until CGO-free `proc_pidinfo` collection is implemented |
+
+> **macOS note:** Disk space scanning, Bubble Tree / Treemap / Sunburst visualizations, and `--headless` JSON/CSV exports work natively on both Apple Silicon and Intel Macs. Real-time per-PID I/O telemetry currently operates on Linux and Windows, with macOS support tracked in [ROADMAP.md](ROADMAP.md).
+
+---
+
+## Installation
+
+### Quick Install (Prebuilt Binaries from GitHub Releases)
+
+Download the archive for your OS/architecture from [GitHub Releases](https://github.com/gek0v/discoscope/releases):
+
+#### Linux / macOS (one-liner)
+```bash
+# Linux amd64 (swap linux-amd64 for linux-arm64, darwin-arm64, or darwin-amd64)
+curl -fsSL https://github.com/gek0v/discoscope/releases/latest/download/discoscope-linux-amd64.tar.gz | tar -xz && ./discoscope --path .
 ```
 
-### En Linux / macOS:
-```bash
-# Asignar permisos de ejecución y analizar directorios del sistema
-chmod +x ./discoscope
-./discoscope --path /var/log
+#### Windows (PowerShell)
+```powershell
+Invoke-WebRequest -Uri "https://github.com/gek0v/discoscope/releases/latest/download/discoscope-windows-amd64.zip" -OutFile "discoscope.zip"
+Expand-Archive discoscope.zip -DestinationPath .\discoscope
+.\discoscope\discoscope.exe --path C:\
+```
 
-# O analizar el directorio actual
+### Install with Go (`Go 1.25+`)
+```bash
+CGO_ENABLED=0 go install github.com/gek0v/discoscope@latest
+```
+
+### Build from Source
+```bash
+git clone https://github.com/gek0v/discoscope.git
+cd discoscope
+CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o discoscope .
+```
+
+---
+
+## Usage
+
+```bash
+# Scan the current directory and open the web UI at http://localhost:8080
 ./discoscope --path .
+
+# Scan a large directory with 64 concurrent workers on a custom port without auto-opening a browser
+./discoscope --path /var/log --port 9090 --workers 64 --no-browser
+
+# Headless CI/server audit: scan and export JSON + CSV without starting the HTTP server
+./discoscope --path /srv/data --headless --export-json tree.json --export-csv report.csv
 ```
 
-Al iniciar, DiscoScope lanzará automáticamente el navegador web predeterminado en `http://localhost:8080`.
-
----
-
-## Parámetros de la Línea de Comandos (CLI Flags)
-
-| Flag | Tipo | Valor por Defecto | Descripción |
-| :--- | :--- | :--- | :--- |
-| `--path` | `string` | `"."` (directorio actual) | Ruta del sistema de archivos a indexar y analizar inicialmente. |
-| `--port` | `int` | `8080` | Puerto TCP en el que escuchará el servidor HTTP y WebSocket embebido. |
-| `--workers` | `int` | `32` | Número de goroutines en el pool de trabajadores del escáner concurrente. |
-| `--no-browser` | `bool` | `false` | Desactiva el lanzamiento automático del navegador web al iniciar el servicio. |
-
-### Ejemplos de Invocación Avanzada:
-
-```bash
-# Servir en puerto alternativo sin abrir navegador automáticamente:
-./discoscope --path /home/usuario --port 9090 --no-browser
-
-# Escaneo ultra-rápido en NVMe con 64 trabajadores concurrentes:
-./discoscope --path D:\Proyectos --workers 64
-```
-
----
-
-## Manual de la Interfaz Web
-
-La interfaz de usuario está optimizada para maximizar la densidad de información y mantener una tasa constante de 60 fotogramas por segundo:
-
-```
-+-----------------------------------------------------------------------------------+
-|  [DiscoScope] [Ruta: C:\...] [Tamaño: 42.8 GB] [Items: 104,230]  (● WS: LIVE)      |
-+------------------------------------------------------------+----------------------+
-|                                                            |  LIVE I/O MONITOR    |
-|                                                            +----------------------+
-|                     ( Subdir A )                           | Total R: 14.2 MB/s   |
-|                         /                                  | Total W: 2.1 MB/s    |
-|       ( Subdir B ) --- ( RAIZ ) --- ( Subdir C )           +----------------------+
-|                          \                                 | PID  | Name   | R/W  |
-|                       ( Archivo )                          | 1240 | chrome | 8.2M |
-|                                                            | 4512 | code   | 3.1M |
-|  [+] [-] [Fit] [Física: ON] [Archivos: ON]                 | 8890 | mongod | 1.8M |
-+------------------------------------------------------------+----------------------+
-```
-
-### 1. Navegación en el Grafo (Canvas 2D)
-- **Pan (Desplazamiento):** Haga clic con el botón principal (o arrastre el fondo) para desplazar el visor libremente por el plano cartesiano infinito.
-- **Zoom Semántico:**
-  - Gire la rueda del ratón hacia adelante/atrás para acercar o alejar la vista centrada en el puntero.
-  - Utilice los controles flotantes `[+]` y `[-]` o presione `[Fit]` para reencuadrar automáticamente todo el grafo visible.
-- **Física de Partículas y Disposición:**
-  - Los nodos interactúan mediante un modelo de resortes (*spring-repel*) que disipa energía hasta alcanzar el equilibrio visual.
-  - El botón `[Física]` permite pausar o reactivar la simulación de fuerzas.
-  - El botón `[Archivos]` permite ocultar o mostrar archivos individuales para centrarse únicamente en la estructura de carpetas.
-
-### 2. Hit-Testing, Tooltips e Interacción con Nodos
-- **Hover:** Al pasar el ratón sobre cualquier nodo, se resalta su contorno y se despliega un tooltip enriquecido que muestra:
-  - Nombre y ruta absoluta.
-  - Tamaño acumulado formateado dinámicamente (`B`, `KB`, `MB`, `GB`, `TB`).
-  - Número de archivos y subcarpetas contenidas.
-  - Porcentaje de ocupación respecto al directorio raíz.
-- **Arrastre de Nodos:** Puede pinchar y arrastrar cualquier nodo individual para reorganizar manualmente la vista.
-
-### 3. Lazy Loading (Carga Diferida y Expansión Dinámica)
-- Para evitar saturar el DOM y la memoria con árboles de cientos de miles de elementos:
-  - **Clic Simple en Directorio:** Si el nodo no ha cargado sus subniveles, DiscoScope consulta `/api/node?path=<ruta>&depth=1` en segundo plano, añade asíncronamente los nodos hijos al canvas y recalcula la geometría en caliente.
-  - Si el nodo ya está expandido, hacer clic colapsa temporalmente sus ramas subordinadas.
-
-### 4. Telemetría de I/O en Tiempo Real por Proceso
-- **Panel Lateral Retráctil:** Muestra una tabla ordenada en vivo con los procesos que están ejecutando operaciones de lectura o escritura en el almacenamiento local.
-- **Métricas por Proceso:**
-  - `PID` y nombre ejecutable (`mysqld`, `code`, `node`, `chrome.exe`, etc.).
-  - `Read Rate`: Tasa de lectura instantánea formateada en `MB/s` o `KB/s`.
-  - `Write Rate`: Tasa de escritura instantánea formateada en `MB/s` o `KB/s`.
-  - `% I/O`: Barra proporcional de carga respecto a la suma total de I/O de la máquina.
-- **Filtrado Dinámico:** Caja de búsqueda instantánea para filtrar procesos por nombre o PID en tiempo real.
-
----
-
-## Guía de Compilación y Automatización
-
-### Compilación Local Rápida:
-```bash
-go build -ldflags="-s -w" -trimpath -o discoscope.exe .
-```
-
-### Script de Automatización para Windows (`build.bat`):
-El proyecto incluye un script por lotes completo para Windows:
-
+On Windows:
 ```cmd
-:: Compilar binario local optimizado (discoscope.exe)
-build.bat
-
-:: Ejecutar la suite completa de tests unitarios y de carrera
-build.bat test
-
-:: Generar la suite de binarios multiplataforma en bin/
-build.bat release
-
-:: Limpiar binarios y carpetas generadas
-build.bat clean
-
-:: Ejecutar clean, test, build y release completo
-build.bat all
+discoscope.exe --path C:\Users
 ```
 
-### Makefile para Entornos POSIX / CI/CD:
-En Linux, macOS o runners de integración continua:
+### CLI Flags
 
-```bash
-# Compilar binario local
-make build
-
-# Ejecutar tests con detección de condiciones de carrera (-race)
-make test
-
-# Generar binarios estáticos multi-OS (Linux, macOS, Windows)
-make release
-
-# Limpieza de artefactos
-make clean
-
-# Flujo completo
-make all
-```
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--path` | `string` | `"."` | Target filesystem path to index and analyze. |
+| `--port` | `int` | `8080` | TCP port for the embedded HTTP and WebSocket server. |
+| `--workers` | `int` | `32` | Number of concurrent scanner worker goroutines. |
+| `--no-browser` | `bool` | `false` | Disable automatic default browser launch on startup. |
+| `--headless` | `bool` | `false` | Run scan and exports without starting the web server. |
+| `--export-json` | `string` | `""` | Output path for the structured JSON directory tree. |
+| `--export-csv` | `string` | `""` | Output path for the tabular CSV report. |
 
 ---
 
-## Pruebas Unitarias y de Concurrencia
+## Architecture Overview
 
-El proyecto cuenta con cobertura exhaustiva de pruebas unitarias y de integración que verifican la integridad del árbol, la ausencia de ciclos ante enlaces simbólicos, la resiliencia ante clientes lentos de WebSocket y el colector diferencial de I/O:
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  DiscoScope Single Binary (Go 1.25+, CGO_ENABLED=0, //go:embed)      │
+├─────────────────────────────────┬────────────────────────────────────┤
+│  Concurrent Scanner             │  1 Hz Differential I/O Telemetry   │
+│  • Bounded Worker Pool (32-64)  │  • Windows: Win32 ProcessIoCounters│
+│  • Fast native dir enumeration  │  • Linux:   /proc/[pid]/io         │
+│  • Hardlink & symlink guards    │  • macOS:   stub (planned)         │
+│  • Post-order size aggregation  │  • WebSocket Fan-Out Hub           │
+├─────────────────────────────────┴────────────────────────────────────┤
+│  Embedded HTTP / WebSocket Server (net/http + coder/websocket)       │
+│  • GET /api/scan   • GET /api/node?depth=1   • GET /api/stats        │
+│  • GET /api/export • WS  /ws/io-stream       • //go:embed web/*      │
+└─────────────────────────────────┬────────────────────────────────────┘
+                                  │
+                                  ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│  Zero-Bloat Frontend (Vanilla JS + HTML5 Canvas 2D @ 60 FPS)         │
+│  • Bubble Tree Graph   • Squarified Treemap   • Radial Sunburst      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+For deep-dive architectural decisions and upcoming milestones:
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Architecture Decision Records & data pipeline
+- [ROADMAP.md](ROADMAP.md) — Engineering roadmap (macOS `proc_pidinfo`, live FS watching, eBPF/ETW, TUI)
+- [DESIGN.md](DESIGN.md) — UI & design system specification
+
+---
+
+## Development, Testing & Cross-Compilation
+
+Run static analysis and the test suite (with `-race` on POSIX / MinGW):
 
 ```bash
+go vet ./...
 go test -v -race ./...
 ```
 
-Todas las pruebas se ejecutan con `-race` activo para certificar que la concurrencia entre el pool de workers y los colectores de métricas es 100% segura contra carreras de datos.
+Build scripts are provided for both POSIX and Windows:
 
----
+```bash
+# POSIX / macOS / Linux
+make test
+make build
+make release   # Cross-compiles all 5 targets into bin/
+```
 
-## Roadmap y Evolución de Arquitectura
-
-Para consultar la planificación técnica detallada de las próximas versiones (deduplicación de hardlinks, FS watching en tiempo real con inotify/kqueue/ReadDirectoryChangesW, telemetría eBPF/ETW por archivo y modo TUI), consulte el documento oficial:
-
-- [ROADMAP.md — Especificación de Ingeniería y Evolución de Arquitectura](ROADMAP.md)
+```cmd
+:: Windows
+build.bat test
+build.bat
+build.bat release
+```
