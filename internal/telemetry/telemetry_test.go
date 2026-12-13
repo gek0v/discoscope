@@ -381,3 +381,47 @@ func TestGroupByExecutable(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotSupportedAndUnsupported(t *testing.T) {
+	t0 := time.Now()
+	call := 0
+	mgr := NewManagerWithCollector(func() ([]RawProcessIO, error) {
+		call++
+		if call == 1 {
+			return []RawProcessIO{
+				{PID: 10, Name: "proc1", ReadBytes: 0, WriteBytes: 0, SampleTime: t0},
+				{PID: 20, Name: "proc2", ReadBytes: 0, WriteBytes: 0, SampleTime: t0},
+			}, nil
+		}
+		return []RawProcessIO{
+			{PID: 10, Name: "proc1", ReadBytes: 1048576, WriteBytes: 2097152, SampleTime: t0.Add(time.Second)},
+			{PID: 20, Name: "proc2", ReadBytes: 1024, WriteBytes: 0, SampleTime: t0.Add(time.Second)},
+		}, nil
+	})
+
+	snap := mgr.Snapshot(context.Background(), 20*time.Millisecond, 1, true)
+	if !snap.IOTelemetrySupported {
+		t.Fatalf("expected IOTelemetrySupported=true")
+	}
+	if len(snap.TopIOProcesses) != 1 {
+		t.Fatalf("expected topN=1 process, got %d", len(snap.TopIOProcesses))
+	}
+	if snap.TopIOProcesses[0].PID != 10 {
+		t.Fatalf("expected PID 10 first, got %d", snap.TopIOProcesses[0].PID)
+	}
+	if snap.TopIOProcesses[0].ReadMBPerSec != 1 || snap.TopIOProcesses[0].WriteMBPerSec != 2 {
+		t.Fatalf("expected 1 MB/s read and 2 MB/s write, got %+v", snap.TopIOProcesses[0])
+	}
+
+	// Unsupported platform behavior: returns cleanly without error or waiting
+	unsupported := mgr.Snapshot(context.Background(), 5*time.Second, 10, false)
+	if unsupported.IOTelemetrySupported {
+		t.Fatalf("expected IOTelemetrySupported=false")
+	}
+	if len(unsupported.TopIOProcesses) != 0 {
+		t.Fatalf("expected 0 processes when unsupported, got %d", len(unsupported.TopIOProcesses))
+	}
+	if unsupported.Note == "" {
+		t.Fatalf("expected informative note when telemetry unsupported")
+	}
+}
