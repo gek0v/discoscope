@@ -286,13 +286,14 @@ func (s *Scanner) Scan(ctx context.Context, rootPath string) (*Node, error) {
 		atomic.AddInt64(&s.scannedFiles, 1)
 		atomic.AddInt64(&s.totalBytes, rootFi.Size())
 		rootNode := &Node{
-			Name:      filepath.Base(absRoot),
-			Path:      absRoot,
-			Size:      rootFi.Size(),
-			FileCount: 1,
-			DirCount:  0,
-			IsDir:     false,
-			ModTime:   rootFi.ModTime(),
+			Name:         filepath.Base(absRoot),
+			Path:         absRoot,
+			Size:         rootFi.Size(),
+			ApparentSize: rootFi.Size(),
+			FileCount:    1,
+			DirCount:     0,
+			IsDir:        false,
+			ModTime:      rootFi.ModTime(),
 		}
 		return rootNode, nil
 	}

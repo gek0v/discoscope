@@ -8,6 +8,8 @@ import (
 	"unsafe"
 )
 
+const collectorSupported = true
+
 var (
 	modKernel32 = syscall.NewLazyDLL("kernel32.dll")
 

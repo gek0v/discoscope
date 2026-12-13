@@ -6,7 +6,7 @@ dist/
 *.dll
 *.so
 *.dylib
-discoscope
+/discoscope
 
 # Test artifacts
 *.test

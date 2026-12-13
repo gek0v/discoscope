@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const collectorSupported = true
+
 // getRawProcessIO collects IO metrics from /proc/[pid]/io on Linux.
 func getRawProcessIO() ([]RawProcessIO, error) {
 	now := time.Now()
