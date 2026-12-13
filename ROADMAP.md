@@ -38,9 +38,11 @@ DiscoScope es un analizador de espacio en disco y motor de observabilidad de ent
 
 ## 3. Especificación Técnica por Fase
 
-### Fase 1 (v1.5.0) — Precisión del Sistema de Archivos y Cobertura Multiplataforma
+### Fase 1 (v1.4.x / v1.5.0) — Precisión del Sistema de Archivos y Cobertura Multiplataforma
 
-#### 1.1 Deduplicación de Hardlinks (POSIX y NTFS)
+> **Estado actual:** Los puntos **1.1 (Deduplicación de Hardlinks)**, **1.2 (Reparse Points en Windows)** y **1.5 (Exportación Headless JSON/CSV)** ya están implementados en el código base. Siguen pendientes **1.3 (Telemetría real de I/O por PID en macOS)** y **1.4 (Heatmap cromático de antigüedad)**.
+
+#### 1.1 Deduplicación de Hardlinks (POSIX y NTFS) — `[Implementado]`
 - **Problema:** Actualmente, si un archivo de 2 GB posee múltiples hardlinks o enlaces rígidos en la estructura, cada enlace se computa como un archivo independiente, inflando de manera artificial el volumen reportado del disco (muy frecuente en entornos Git, Node.js pnpm, Docker overlays y backups locales).
 - **Diseño Técnico:**
   - **Estructura en memoria:** Se integrará una tabla hash concurrente `inodeIndex` que asocie identificadores únicos de inodo a un registro liviano.
@@ -61,7 +63,7 @@ DiscoScope es un analizador de espacio en disco y motor de observabilidad de ent
     ```
 - **Métricas:** Detección y reporte explícito en cabecera: *"Espacio ahorrado por enlaces duros: X.XX GB"*.
 
-#### 1.2 Clasificación Selectiva de Reparse Points en Windows
+#### 1.2 Clasificación Selectiva de Reparse Points en Windows — `[Implementado]`
 - **Problema:** `scanner_windows.go` clasifica cualquier entrada con el atributo `FILE_ATTRIBUTE_REPARSE_POINT` como un symlink opaco. Esto provoca que Junctions de sistema (`C:\Users\...\Application Data`), AppExecLinks de Windows 10/11 y archivos deshidratados de OneDrive/Dropbox (cloud placeholders) produzcan lecturas erráticas o ciclos falsos.
 - **Diseño Técnico:**
   - Consulta de la etiqueta de reparse point (`WIN32_FIND_DATA.dwReserved0`):
@@ -69,8 +71,8 @@ DiscoScope es un analizador de espacio en disco y motor de observabilidad de ent
     - `IO_REPARSE_TAG_SYMLINK` ($0\text{A000000C}$): Evaluado como enlace simbólico estándar.
     - `IO_REPARSE_TAG_FILE_PLACEHOLDER` ($0\text{80000014}$): Marcado como *Cloud Stored*. El tamaño físico asignado en disco (`AllocationSize` o clusters reales) se calcula independientemente de la longitud lógica del flujo de datos, evitando sumar petabytes fantasma.
 
-#### 1.3 Implementación del Colector Nativo para macOS (Darwin)
-- **Problema:** `internal/telemetry/collector_darwin.go` es actualmente un stub vacío que retorna `[]RawProcessIO{}`.
+#### 1.3 Implementación del Colector Nativo para macOS (Darwin) — `[Pendiente]`
+- **Estado actual:** `internal/telemetry/collector_darwin.go` es actualmente un stub seguro que retorna `[]RawProcessIO{}`. En macOS funcionan al 100% el escaneo concurrente, la deduplicación de hardlinks, la interfaz web (Bubble Tree, Treemap, Sunburst) y la exportación headless; únicamente la telemetría I/O por PID está pendiente.
 - **Diseño Técnico:**
   - Acceso directo a `proc_pidinfo` y `proc_pidrusage` mediante llamadas al sistema BSD utilizando `syscall.Syscall6` sin CGO:
     ```go
@@ -87,7 +89,7 @@ DiscoScope es un analizador de espacio en disco y motor de observabilidad de ent
     ```
   - Empleo de `kern.proc.all` vía `sysctl` para enumeración eficiente de PIDs activos en el sistema operativo, cerrando la brecha de telemetría de I/O en hardware Apple Silicon (M1/M2/M3/M4) e Intel.
 
-#### 1.4 Heatmap Cromático de Antigüedad (ModTime / AccessTime)
+#### 1.4 Heatmap Cromático de Antigüedad (ModTime / AccessTime) — `[Pendiente]`
 - **Frontend Canvas 2D:**
   - Incorporación de un nuevo modo cromático conmutador en la barra HUD: `[Modo: Tamaño | Antigüedad]`.
   - Escala de gradiente térmico de antigüedad basada en la marca de tiempo de última modificación (`ModTime`):
@@ -96,7 +98,7 @@ DiscoScope es un analizador de espacio en disco y motor de observabilidad de ent
     - $90 - 365\text{ días}$: Ámbar (#f59e0b) — Inactivos.
     - $> 365\text{ días}$: Rojo carmín (#f43f5e) — *Cold storage* candidato a purga.
 
-#### 1.5 Modo de Exportación Headless desde CLI
+#### 1.5 Modo de Exportación Headless desde CLI — `[Implementado]`
 - Soporte para generar informes sin inicializar el servidor web ni abrir navegador:
   ```bash
   discoscope --path /var/log --export-json reporte.json --headless
