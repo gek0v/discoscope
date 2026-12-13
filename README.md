@@ -35,6 +35,9 @@ It indexes directories at SSD/NVMe speed using a bounded worker pool with hardli
   - Supports grouping by executable name or viewing individual PIDs, with live search filtering and column sorting.
 - **Headless Automation Mode (`--headless`):**
   - Export complete directory trees directly to structured JSON (`--export-json`) or tabular CSV (`--export-csv`) without launching the web server or browser.
+- **AI Agent Mode (`--json`, `discoscope mcp`, & `SKILL.md`):**
+  - Emit token-efficient compact JSON summaries directly to `stdout` (`--json --top 20 --io-snapshot 2s`) with read-only `cache_candidates` detection (`node_modules`, `target`, `.venv`, etc.).
+  - Includes a zero-dependency JSON-RPC 2.0 `stdio` MCP server (`discoscope mcp`) and a ready-to-use agent skill ([`.agents/skills/discoscope/SKILL.md`](.agents/skills/discoscope/SKILL.md)).
 
 ---
 
@@ -96,6 +99,12 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o discoscope .
 
 # Headless CI/server audit: scan and export JSON + CSV without starting the HTTP server
 ./discoscope --path /srv/data --headless --export-json tree.json --export-csv report.csv
+
+# Agent / script compact summary directly to stdout (top 20 dirs/files/caches + 2s I/O snapshot)
+./discoscope --path . --headless --json --top 20 --io-snapshot 2s
+
+# Start the native JSON-RPC 2.0 stdio MCP server for AI agents
+./discoscope mcp
 ```
 
 On Windows:
@@ -112,8 +121,28 @@ discoscope.exe --path C:\Users
 | `--workers` | `int` | `32` | Number of concurrent scanner worker goroutines. |
 | `--no-browser` | `bool` | `false` | Disable automatic default browser launch on startup. |
 | `--headless` | `bool` | `false` | Run scan and exports without starting the web server. |
+| `--json` | `bool` | `false` | Emit compact agent-friendly JSON summary to `stdout` (implies `--headless`). |
+| `--top` | `int` | `20` | Maximum items per list in `--json` mode (`top_dirs`, `top_files`, `cache_candidates`, `top_io_processes`). |
+| `--io-snapshot` | `duration` | `0` | Differential process I/O sampling window in `--json` mode (e.g. `2s`, `3s`). |
 | `--export-json` | `string` | `""` | Output path for the structured JSON directory tree. |
 | `--export-csv` | `string` | `""` | Output path for the tabular CSV report. |
+
+Subcommand: `discoscope mcp [--workers 32]` starts the stdio MCP server.
+
+---
+
+## AI Agents, MCP Server & Skill
+
+Instead of burning thousands of tokens running recursive `du`, `find`, or `Get-ChildItem` commands, AI coding agents (Antigravity, Claude Code, Codex, Cursor, Zed, OpenClaw) can query DiscoScope directly:
+
+- **Compact CLI JSON (`--json`):** Outputs `physical_bytes`, `apparent_bytes`, `hardlink_saved_bytes`, `top_dirs`, `top_files`, `cache_candidates`, and `top_io_processes` directly to `stdout` (logs go to `stderr`).
+- **Native MCP Server (`discoscope mcp`):** Exposes 3 read-only tools over JSON-RPC 2.0 `stdio`:
+  - `scan_disk_usage` — full compact summary (`top_dirs`, `top_files`, `cache_candidates`)
+  - `find_heavy_dirs` — heaviest subdirectories and safe-to-inspect cache candidates
+  - `get_process_io` — live differential per-PID read/write throughput snapshot
+- **Agent Skill:** Included at [`.agents/skills/discoscope/SKILL.md`](.agents/skills/discoscope/SKILL.md) (automatically discovered by `.agents/skills/`-compatible agents).
+
+For MCP client configs (`mcpServers`, `claude mcp add`, Zed `context_servers`) and JSON schemas, see [docs/AGENTS.md](docs/AGENTS.md).
 
 ---
 

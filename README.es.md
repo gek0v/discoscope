@@ -34,6 +34,9 @@ La herramienta indexa sistemas de archivos a máxima velocidad mediante un motor
 - **Exportación Headless y Binario Único Autosuficiente:**
   - Compilación estática pura en Go (`CGO_ENABLED=0`) con frontend web embebido vía `//go:embed`.
   - Modo `--headless` para automatización y CI/CD con exportación a **JSON estructurado** (`--export-json`) y **CSV tabular** (`--export-csv`).
+- **Modo para Agentes de IA (`--json`, `discoscope mcp` y `SKILL.md`):**
+  - Salida JSON compacta directa a `stdout` (`--json --top 20 --io-snapshot 2s`) con detección en solo lectura de `cache_candidates` (`node_modules`, `target`, `.venv`, etc.).
+  - Servidor MCP nativo JSON-RPC 2.0 sobre `stdio` (`discoscope mcp`) y skill oficial incluida en [`.agents/skills/discoscope/SKILL.md`](.agents/skills/discoscope/SKILL.md).
 
 ---
 
@@ -110,8 +113,13 @@ Al iniciar sin `--headless`, DiscoScope abrirá automáticamente el navegador we
 | `--workers` | `int` | `32` | Número de goroutines en el pool de trabajadores del escáner concurrente. |
 | `--no-browser` | `bool` | `false` | Desactiva el lanzamiento automático del navegador web al iniciar el servicio. |
 | `--headless` | `bool` | `false` | Ejecuta el escaneo y exportación sin levantar el servidor web ni abrir navegador. |
+| `--json` | `bool` | `false` | Emite un resumen JSON compacto por `stdout` para agentes y scripts (implica `--headless`). |
+| `--top` | `int` | `20` | Límite de elementos por lista en modo `--json` (`top_dirs`, `top_files`, `cache_candidates`, `top_io_processes`). |
+| `--io-snapshot` | `duration` | `0` | Ventana de muestreo diferencial de I/O por proceso en modo `--json` (ej. `2s`, `3s`). |
 | `--export-json` | `string` | `""` | Ruta de salida para exportar el árbol jerárquico completo en JSON. |
 | `--export-csv` | `string` | `""` | Ruta de salida para exportar el informe tabular en CSV. |
+
+Subcomando: `discoscope mcp [--workers 32]` inicia el servidor MCP sobre `stdio`.
 
 ### Ejemplos de Invocación Avanzada:
 
@@ -124,7 +132,25 @@ Al iniciar sin `--headless`, DiscoScope abrirá automáticamente el navegador we
 
 # Exportación headless a JSON y CSV para auditorías o pipelines CI/CD:
 ./discoscope --path /var/log --headless --export-json report.json --export-csv report.csv
+
+# Resumen compacto para agentes en stdout con muestra de I/O de 2 segundos:
+./discoscope --path . --headless --json --top 20 --io-snapshot 2s
+
+# Iniciar el servidor MCP nativo sobre stdio:
+./discoscope mcp
 ```
+
+---
+
+## Agentes de IA, Servidor MCP y Skill
+
+Para evitar que los agentes de código consuman miles de tokens ejecutando `du`, `find` o `Get-ChildItem`, DiscoScope ofrece integración directa:
+
+- **CLI JSON Compacto (`--json`):** Emite totales deduplicados, `top_dirs`, `top_files`, `cache_candidates` y `top_io_processes` por `stdout`.
+- **Servidor MCP Nativo (`discoscope mcp`):** Expone 3 herramientas de solo lectura sobre JSON-RPC 2.0 `stdio` (`scan_disk_usage`, `find_heavy_dirs`, `get_process_io`).
+- **Skill Oficial:** Disponible en [`.agents/skills/discoscope/SKILL.md`](.agents/skills/discoscope/SKILL.md).
+
+Consulta la guía completa de configuración para Antigravity, Claude Code, Cursor, Zed y OpenClaw en [docs/AGENTS.md](docs/AGENTS.md).
 
 ---
 
