@@ -7,13 +7,17 @@ BIN_DIR := bin
 LDFLAGS := -s -w
 CGO_ENABLED := 0
 
-.PHONY: all build test release clean help
+.PHONY: all build vet test release clean help
 
-all: clean test build release
+all: clean vet test build release
 
 build:
 	@echo "==> Building local optimized binary..."
-	go build -ldflags="$(LDFLAGS)" -trimpath -o $(APP_NAME) .
+	CGO_ENABLED=$(CGO_ENABLED) go build -ldflags="$(LDFLAGS)" -trimpath -o $(APP_NAME) .
+
+vet:
+	@echo "==> Running go vet..."
+	go vet ./...
 
 test:
 	@echo "==> Running full test suite with race detector..."
@@ -40,8 +44,9 @@ clean:
 
 help:
 	@echo "DiscoScope Build Targets:"
-	@echo "  all      - Clean, test, build local binary, and release multi-OS binaries"
+	@echo "  all      - Clean, vet, test, build local binary, and release multi-OS binaries"
 	@echo "  build    - Compile local binary for current OS/Arch"
+	@echo "  vet      - Run go vet static analysis"
 	@echo "  test     - Execute test suite with race detector"
 	@echo "  release  - Cross-compile for Windows (amd64), Linux (amd64, arm64), macOS (amd64, arm64)"
 	@echo "  clean    - Remove build artifacts"

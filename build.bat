@@ -10,6 +10,7 @@ set LDFLAGS=-s -w
 set GCFLAGS=
 
 if "%1"=="clean" goto clean
+if "%1"=="vet" goto vet
 if "%1"=="test" goto test
 if "%1"=="release" goto release
 if "%1"=="all" goto all
@@ -25,13 +26,26 @@ if exist "resource.rc" (
     )
 )
 echo [DiscoScope] Compiling local optimized binary (%APP_NAME%.exe)...
+set CGO_ENABLED=0
 go build -ldflags="%LDFLAGS%" -trimpath -o %APP_NAME%.exe .
+set CGO_ENABLED=
 if errorlevel 1 (
     echo [ERROR] Local compilation failed.
     exit /b 1
 )
 echo [DiscoScope] Local build completed successfully: %APP_NAME%.exe
 goto end
+
+:vet
+echo [DiscoScope] Running go vet...
+go vet ./...
+if errorlevel 1 (
+    echo [ERROR] go vet failed.
+    exit /b 1
+)
+echo [DiscoScope] go vet passed!
+goto end
+
 :test
 echo [DiscoScope] Running test suite with race detector...
 go test -v -race ./...
@@ -107,6 +121,7 @@ goto end
 
 :all
 call :clean
+call :vet
 call :test
 call :build
 call :release
@@ -115,7 +130,6 @@ goto end
 :clean
 echo [DiscoScope] Cleaning artifacts...
 if exist "%APP_NAME%.exe" del /f /q "%APP_NAME%.exe"
-if exist "rsrc_windows_amd64.syso" del /f /q "rsrc_windows_amd64.syso"
 if exist "bin" rd /s /q "bin"
 echo [DiscoScope] Clean complete.
 goto end
@@ -127,9 +141,10 @@ echo Usage: build.bat [command]
 echo.
 echo Commands:
 echo   (none)   Build default local binary (discoscope.exe)
+echo   vet      Run go vet static analysis
 echo   test     Run test suite with race condition detection
 echo   release  Cross-compile static binaries for Windows, Linux, and macOS
-echo   all      Clean, test, build, and release
+echo   all      Clean, vet, test, build, and release
 echo   clean    Remove generated binaries and bin directory
 echo   help     Display this help message
 goto end

@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.4.0); defaults to ref name when triggered by tag'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Multi-Platform Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify tests and vet before release
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Build & package release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          targets=(
+            "linux amd64"
+            "linux arm64"
+            "windows amd64"
+            "darwin amd64"
+            "darwin arm64"
+          )
+
+          for target in "${targets[@]}"; do
+            read -r goos goarch <<< "$target"
+            stage="dist/stage-${goos}-${goarch}"
+            mkdir -p "$stage"
+
+            bin_name="discoscope"
+            if [ "$goos" = "windows" ]; then
+              bin_name="discoscope.exe"
+            fi
+
+            echo "==> Building ${goos}/${goarch}..."
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -ldflags="-s -w" -trimpath -o "${stage}/${bin_name}" .
+
+            cp README.md README.es.md "$stage/"
+
+            if [ "$goos" = "windows" ]; then
+              archive="discoscope-${goos}-${goarch}.zip"
+              (cd "$stage" && zip -q -r "../${archive}" .)
+            else
+              archive="discoscope-${goos}-${goarch}.tar.gz"
+              tar -C "$stage" -czf "dist/${archive}" .
+            fi
+
+            rm -rf "$stage"
+          done
+
+          (cd dist && sha256sum discoscope-*.tar.gz discoscope-*.zip > checksums.txt)
+          ls -lh dist/
+          cat dist/checksums.txt
+
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/discoscope-linux-amd64.tar.gz
+            dist/discoscope-linux-arm64.tar.gz
+            dist/discoscope-darwin-amd64.tar.gz
+            dist/discoscope-darwin-arm64.tar.gz
+            dist/discoscope-windows-amd64.zip
+            dist/checksums.txt
