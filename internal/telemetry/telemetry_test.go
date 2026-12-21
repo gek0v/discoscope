@@ -382,6 +382,26 @@ func TestGroupByExecutable(t *testing.T) {
 	}
 }
 
+func TestGroupByExecutableCrossPlatformPaths(t *testing.T) {
+	procs := []ProcessIO{
+		{PID: 1, Name: `/usr/bin/node`, ReadBytesSec: 100},
+		{PID: 2, Name: `C:\Program Files\nodejs\node`, ReadBytesSec: 200},
+		{PID: 3, Name: `/opt/app/worker/`, ReadBytesSec: 50},
+		{PID: 4, Name: `worker`, ReadBytesSec: 25},
+	}
+
+	grouped := GroupByExecutable(procs)
+	if len(grouped) != 2 {
+		t.Fatalf("expected 2 grouped executables, got %d (%+v)", len(grouped), grouped)
+	}
+	if grouped[0].Name != "node" || grouped[0].ProcessCount != 2 || grouped[0].ReadBytesSec != 300 {
+		t.Errorf("unexpected first group: %+v", grouped[0])
+	}
+	if grouped[1].Name != "worker" || grouped[1].ProcessCount != 2 || grouped[1].ReadBytesSec != 75 {
+		t.Errorf("unexpected second group: %+v", grouped[1])
+	}
+}
+
 func TestSnapshotSupportedAndUnsupported(t *testing.T) {
 	t0 := time.Now()
 	call := 0

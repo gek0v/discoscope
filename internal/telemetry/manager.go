@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -127,6 +126,18 @@ func (m *Manager) Collect() []ProcessIO {
 	return results
 }
 
+// executableBaseName returns the trailing executable name regardless of OS path separators.
+func executableBaseName(name string) string {
+	trimmed := strings.TrimRight(name, `/\`)
+	if trimmed == "" {
+		return name
+	}
+	if idx := strings.LastIndexAny(trimmed, `/\`); idx >= 0 {
+		return trimmed[idx+1:]
+	}
+	return trimmed
+}
+
 // GroupByExecutable consolidates individual process I/O metrics by executable name.
 func GroupByExecutable(procs []ProcessIO) []ProcessIO {
 	if len(procs) == 0 {
@@ -147,7 +158,7 @@ func GroupByExecutable(procs []ProcessIO) []ProcessIO {
 	order := make([]string, 0)
 
 	for _, p := range procs {
-		baseName := filepath.Base(p.Name)
+		baseName := executableBaseName(p.Name)
 		key := strings.ToLower(baseName)
 
 		g, exists := groups[key]
